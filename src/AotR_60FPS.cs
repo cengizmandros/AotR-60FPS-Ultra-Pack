@@ -30,7 +30,7 @@ using Microsoft.Win32;
 
 class AotR60FpsLauncher
 {
-    public const string PackVersion = "1.4.0";
+    public const string PackVersion = "1.4.1";
     const uint ImageBase = 0x00400000;
     const uint FrameMsVa = 0x00DC7A8C;
     const uint FallbackGlobalDataVa = 0x00DE4364;
@@ -717,7 +717,7 @@ class AotR60FpsLauncher
             {
                 if (!File.Exists(bakD3d9)) File.Copy(dstD3d9, bakD3d9, true);
                 string optConf = BuildOptimizedDxvkConf(targetFps);
-                if (!File.Exists(dstConf) || !File.ReadAllText(dstConf).Contains("v1.4.0"))
+                if (!File.Exists(dstConf) || File.ReadAllText(dstConf) != optConf)
                 {
                     File.WriteAllText(dstConf, optConf, Encoding.ASCII);
                     File.WriteAllText(bakConf, optConf, Encoding.ASCII);

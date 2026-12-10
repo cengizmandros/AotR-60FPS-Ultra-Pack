@@ -1,0 +1,79 @@
+# Age of the Ring (v9 / v10+) — 60+ FPS (1x Normal Speed), Modern CPU Crash Fix & Ultra Sharpening Pack
+
+[🇹🇷 Türkçe](#-türkçe-rehber) | [🇬🇧 English](#-english-guide)
+
+---
+
+## 🇹🇷 Türkçe Rehber
+
+**Age of the Ring Standalone (v9.x / v10.0+)** modunu güncel Windows 10/11 sistemlerde (Ryzen / Intel Core Ultra, RTX 40 / 50 serisi ekran kartları) oynarken yaşanan **başlangıç çökmesini (`Runtime Error! game.dat`) çözen**, **oyun hızını kesinlikle 2x yapmadan (%100 orijinal 1x hızda) 60 / 120 / 165 FPS kilidini açan** ve **DXVK üzerinden 16x Doku Netleştirme + Keskinleştirme** sağlayan açık kaynaklı tek tık optimizasyon paketidir.
+
+### Neleri Çözer ve Ekler?
+
+1. **Modern İşlemci `Microsoft Visual C++ Runtime Error! (game.dat+0x006cac78)` Çökme Çözümü**
+   * **Sorunun kök nedeni:** Age of the Ring Standalone, ayarları eski `My The Lord of the Rings...` klasörü yerine `%APPDATA%\Age of the Ring\Options.ini` konumundan okur. İlk kurulumda bu dosya yoksa `game.dat`, donanım gücünü ölçmek için 2005 yılından kalma dahili CPU hız testini (BYTEmark matris testi) çalıştırır. Modern yüksek hızlı işlemcilerde bu test bellek taşması (`0xc0000005` / `0x006cac78`) yaparak `Options.ini` oluşturamadan her açılışta çöker.
+   * **Çözüm:** Kurulum betiği ve başlatıcı, monitör çözünürlüğünüzü otomatik algılayıp doğru klasöre temiz **UltraHigh** `Options.ini` oluşturarak bozuk 2005 CPU testini tamamen devre dışı bırakır.
+
+2. **Sıfır Çakışmalı Gerçek 60 / 120 / 165 FPS (`%100 Orijinal 1x Oyun Hızı`)**
+   * Normalde SAGE motorunda (`gamedata.ini`) FPS sınırını 30'dan 60'a çekmek askerleri ve inşaatları **2 kat hızlandırır (2x fast-forward)**.
+   * Bu paket, [TheeHorse/SAGE-Unlocked](https://github.com/TheeHorse/SAGE-Unlocked) bellek kancasını kullanarak oyun mantığını ve bot yapay zekâsını gerçek zaman saatine (**sabit 200 ms / saniyede 5 mantık adımı = 1x orijinal hız**) kilitler; yalnızca görüntü çizimini, animasyon saatini ve kamera kaydırma hızını monitörünüzün Hz değerine (**60, 75, 90, 120, 135, 165 FPS**) yükseltir.
+   * **AotR Launcher, Tacitus ve DXVK ile Sıfır Çakışma:** `rotwk` klasörüne hiçbir yabancı DLL atılmaz (`dinput8.dll` Tacitus / BFME Online ve `d3d9.dll` DXVK dosyalarına dokunulmaz). Yama ayrı bir `FPS_Unlocker` klasöründen harici bellek enjeksiyonuyla uygulandığı için **AotR Launcher dosyaları silmez** ve `Changes Detected` hatası vermez.
+
+3. **DXVK Vulkan Ultra Keskinleştirme & `Alt + Tab` Koruması**
+   * `3900 MB` bellek sınırı (`d3d9.maxAvailableMemory = 3900`) ile büyük kuşatma savaşlarındaki RAM çökmelerini önler.
+   * **`16x Anisotropic Filtering`** (`d3d9.samplerAnisotropy = 16`) ve **`-0.5 Mipmap LOD Bias`** ile uzaktaki zeminleri, kaleleri ve zırh dokularını keskinleştirir.
+   * **`d3d9.countLosableResources = False`** ile tam ekranda `Alt + Tab` dönüşündeki DirectX cihaz sıfırlama donmasını önler. *(Not: İlk açılıştaki 3 saniyelik intro videosu oynarken `Alt + Tab` yapmayın; `ESC` / `Boşluk` ile introyu geçtikten sonra rahatça `Alt + Tab` yapabilirsiniz.)*
+
+### Tek Tık Kurulum
+
+1. Sağ taraftaki **[Releases](../../releases)** bölümünden en güncel `.zip` paketini indirin ve bir klasöre çıkartın (veya repoyu klonlayın).
+2. **`Kurulum_Setup.bat`** dosyasına çift tıklayın.
+   * Oyunun kurulu olduğu klasörü, ekran çözünürlüğünüzü ve monitör Hz değerinizi otomatik bulur.
+   * Masaüstünüze resmi yüzük ikonuyla **`Age of the Ring (60 FPS)`** kısayolunu oluşturur.
+3. Oyuna girmek için masaüstündeki **`Age of the Ring (60 FPS)`** kısayoluna çift tıklayın!
+   * *İpucu (Launcher üzerinden Submod / Hikâye seçerek girmek için):* Önce normal **AotR Launcher**'ı açın, sonra **`Age of the Ring (60 FPS)`** kısayoluna tıklayıp Launcher'dan **`LAUNCH GAME`**'e basın.
+   * *Online maçlar için:* Senkron (Out-of-Sync) riski olmaması için online maça girerken sadece normal AotR Launcher'ı kullanın; diskteki orijinal oyun dosyalarınız %100 temiz kalır.
+   * *Kaldırmak için:* **`Kaldir_Uninstall.bat`** dosyasına çift tıklamanız yeterlidir.
+
+### Bonus: RTX Ekran Kartlarında Yapay Zekâlı Süper Çözünürlük (`DLDSR`)
+Oyun 32-bit DX9 olduğu için doğrudan oyun içi DLSS desteklemez; ancak RTX kartınız bu oyunda çok düşük yükte çalıştığı için **NVIDIA Denetim Masası → 3D Ayarlarının Yönetilmesi → DSR - Çarpanlar** altından **`2.25x DL` (DLDSR)** seçeneğini açıp `%APPDATA%\Age of the Ring\Options.ini` içindeki `Resolution` değerini yeni DLDSR çözünürlüğünüze (ör. `1080p` ekranda `2880 1620`) çekerseniz, Tensor çekirdekleriyle tüm tırtıkları yok edilmiş 4K kalitesinde görüntü alabilirsiniz.
+
+---
+
+## 🇬🇧 English Guide
+
+An open-source, one-click optimization & fix pack for **Age of the Ring Standalone (v9.x / v10.0+)** on modern Windows 10/11 PCs. It **fixes the instant startup `Runtime Error! game.dat` crash on fast modern CPUs**, **unlocks smooth 60 / 120 / 165 FPS at exact 1.0x normal game speed** (no 2x fast-forward bug!), and **enhances visuals & stability via DXVK (`16x Anisotropic Filtering`, `-0.5 LOD Sharpening`, `3900 MB VRAM`, and `Alt + Tab` reset protection)**.
+
+### What Does It Fix & Improve?
+
+1. **Fixes Modern CPU Startup Crash (`Microsoft Visual C++ Runtime Library — game.dat+0x006cac78`)**
+   * **Root Cause:** Age of the Ring Standalone reads `Options.ini` from `%APPDATA%\Age of the Ring\Options.ini`. On a fresh install where `Options.ini` does not exist yet, `game.dat` runs a built-in 2005 CPU benchmark (`GameLODManager` BYTEmark matrix test) that overflows its heap buffer (`0xc0000005` at `game.dat+0x006cac78`) on modern high-speed CPUs before `Options.ini` can ever be written.
+   * **Fix:** Automatically detects your native DPI-aware screen resolution and writes a clean `UltraHigh` `Options.ini` in the standalone AppData path so `game.dat` skips the broken 2005 benchmark completely.
+
+2. **Zero-Conflict 60 / 120 / 165 FPS at Exact 1x Game Speed**
+   * Raising `FramesPerSecondLimit` in `gamedata.ini` makes SAGE engine games run in 2x/4x fast-forward.
+   * Powered by [TheeHorse/SAGE-Unlocked](https://github.com/TheeHorse/SAGE-Unlocked), `AotR_60FPS.exe` keeps logic simulation and AI locked to real-time (`200 ms` / 5 logic ticks per second = **1.0x stock speed**) while unlocking rendering, W3D animations, camera scrolling, and UI responsiveness to match your monitor (`60, 75, 90, 120, 135, 165 FPS`).
+   * **Zero Conflict with AotR Launcher, Tacitus (`dinput8.dll`), or DXVK (`d3d9.dll`):** No extra DLLs are placed inside `rotwk\`. Memory patching is performed externally from `FPS_Unlocker\`, so the AotR Launcher never deletes the unlocker and never triggers `Changes Detected` loops.
+
+3. **DXVK Vulkan Ultra Texture Sharpening & Fullscreen `Alt + Tab` Fix**
+   * Configures `3900 MB` memory cap, `16x Anisotropic Filtering`, `-0.5` mipmap LOD sharpening, sample-rate shading, and `d3d9.countLosableResources = False` (preventing D3D9 `Device::Reset` hangs when Alt-Tabbing after the startup intro video).
+
+### One-Click Installation
+
+1. Download the latest `.zip` from **[Releases](../../releases)** and extract it (or clone this repository).
+2. Double-click **`Kurulum_Setup.bat`**.
+   * Automatically locates your Age of the Ring Standalone installation, monitor resolution, and refresh rate, and creates the **`Age of the Ring (60 FPS)`** shortcut on your Desktop.
+3. Launch the game anytime via the **`Age of the Ring (60 FPS)`** Desktop shortcut!
+   * *Note for Online Multiplayer:* For BFME Online matches, launch directly through the standard AotR Launcher to remain at stock 30 FPS and avoid potential multiplayer desyncs. Because zero game files on disk are modified, switching back and forth requires no file changes.
+   * *To build from source:* Run `build.bat` (uses Windows's built-in `.NET Framework 4` `csc.exe` — no Visual Studio required).
+   * *To uninstall:* Run `Kaldir_Uninstall.bat`.
+
+---
+
+## Credits & License
+
+* **[TheeHorse / SAGE-Unlocked](https://github.com/TheeHorse/SAGE-Unlocked)** — Core SAGE / BFME2 / RotWK high-FPS memory patching engine (`CnCFpsUnlocker.dll`), licensed under **GPL-3.0**.
+* **[DXVK](https://github.com/doitsujin/dxvk)** — Direct3D 9 to Vulkan translation layer bundled with Age of the Ring Launcher.
+* **[Age of the Ring Team](https://ageofthering.net/)** — Creators of the Age of the Ring total conversion mod.
+
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).

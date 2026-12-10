@@ -22,6 +22,7 @@ class AotR60FpsLauncher
 {
     const uint FrameMsVa = 0x00DC7A8C;
     const uint PROCESS_ALL_ACCESS = 0x001F0FFF;
+    const uint HIGH_PRIORITY_CLASS = 0x00000080;
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int nIndex);
@@ -40,6 +41,15 @@ class AotR60FpsLauncher
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool WriteProcessMemory(IntPtr h, IntPtr addr, byte[] buf, UIntPtr size, out UIntPtr written);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetProcessAffinityMask(IntPtr hProcess, out UIntPtr lpProcessAffinityMask, out UIntPtr lpSystemAffinityMask);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetProcessAffinityMask(IntPtr hProcess, UIntPtr dwProcessAffinityMask);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetPriorityClass(IntPtr hProcess, uint dwPriorityClass);
 
     [DllImport("ntdll.dll")]
     static extern int NtSuspendProcess(IntPtr processHandle);
@@ -167,14 +177,14 @@ class AotR60FpsLauncher
                     "AllHealthBars = yes",
                     "AlternateMouseSetup = no",
                     "AmbientVolume = 100.000000",
-                    "AnimationLOD = UltraHigh",
+                    "AnimationLOD = High",
                     "AudioLOD = High",
                     "Brightness = 50",
                     "DecalLOD = High",
-                    "EffectsLOD = UltraHigh",
+                    "EffectsLOD = High",
                     "FlashTutorial = 0",
                     "HasSeenLogoMovies = yes",
-                    "IdealStaticGameLOD = UltraHigh",
+                    "IdealStaticGameLOD = High",
                     "ModelLOD = UltraHigh",
                     "MovieVolume = 100.000000",
                     "MusicVolume = 100.000000",
@@ -183,14 +193,14 @@ class AotR60FpsLauncher
                     "ScrollFactor = 50",
                     "SendDelay = no",
                     "ShaderLOD = UltraHigh",
-                    "ShadowLOD = UltraHigh",
-                    "StaticGameLOD = UltraHigh",
+                    "ShadowLOD = High",
+                    "StaticGameLOD = Custom",
                     "TerrainLOD = High",
                     "TextureQualityLOD = High",
                     "TimesInGame = 1",
                     "UseEAX3 = no",
                     "VoiceVolume = 100.000000",
-                    "WaterLOD = UltraHigh",
+                    "WaterLOD = High",
                     ""
                 };
                 File.WriteAllBytes(optPath, Encoding.ASCII.GetBytes(string.Join("\r\n", lines)));
@@ -285,12 +295,52 @@ class AotR60FpsLauncher
         return 60;
     }
 
+    // WINXPSP3 compatibility shim pins game.dat + DXVK Vulkan threads + audio threads onto CPU Core 0 alone!
+    // Unlocking full multi-core affinity lets DXVK, NVIDIA/AMD Vulkan driver, and Miles Audio use all CPU threads
+    // while giving game.dat's main thread an entire dedicated CPU core at High priority.
+    static string UnlockMultiCoreAndPriority(IntPtr hProc)
+    {
+        try
+        {
+            UIntPtr procMask, sysMask;
+            if (GetProcessAffinityMask(hProc, out procMask, out sysMask) && sysMask != UIntPtr.Zero)
+            {
+                SetProcessAffinityMask(hProc, sysMask);
+                SetPriorityClass(hProc, HIGH_PRIORITY_CLASS);
+                return string.Format("affinity 0x{0:X}->0x{1:X}, priority=HIGH", procMask.ToUInt64(), sysMask.ToUInt64());
+            }
+        }
+        catch { }
+        return "affinity=unchanged";
+    }
+
+    static void EnsureMultiCoreAfterStartup(int pid, string unlockerDir)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            Thread.Sleep(1500);
+            IntPtr hProc = OpenProcess(PROCESS_ALL_ACCESS, false, pid);
+            if (hProc == IntPtr.Zero) break;
+            try
+            {
+                string info = UnlockMultiCoreAndPriority(hProc);
+                if (i == 2)
+                {
+                    try { File.AppendAllText(Path.Combine(unlockerDir, "last_status.txt"), " [" + info + "]"); } catch { }
+                }
+            }
+            finally { CloseHandle(hProc); }
+        }
+    }
+
     static int PatchProcess(int pid, AotRPaths paths, MethodInfo launchMethod, int targetFps)
     {
         IntPtr hProc = OpenProcess(PROCESS_ALL_ACCESS, false, pid);
         if (hProc == IntPtr.Zero) return -1;
         try
         {
+            UnlockMultiCoreAndPriority(hProc);
+
             byte[] probe = new byte[4];
             UIntPtr nRead;
             bool ready = false;
@@ -384,8 +434,10 @@ class AotR60FpsLauncher
             {
                 if (p.MainModule != null && p.MainModule.FileName.Equals(paths.GameDat, StringComparison.OrdinalIgnoreCase))
                 {
-                    int r = PatchProcess(p.Id, paths, launchMethod, targetFps);
-                    File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), DateTime.Now + " Patched running game.dat PID=" + p.Id + " result=" + r);
+                    int pid = p.Id;
+                    int r = PatchProcess(pid, paths, launchMethod, targetFps);
+                    File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), DateTime.Now + " Patched running game.dat PID=" + pid + " result=" + r);
+                    if (r == 1 || r == 2) EnsureMultiCoreAfterStartup(pid, paths.UnlockerDir);
                     return r == 1 || r == 2 ? 0 : 3;
                 }
             }
@@ -427,7 +479,11 @@ class AotR60FpsLauncher
                 {
                     int r = PatchProcess(pid, paths, launchMethod, targetFps);
                     File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), DateTime.Now + " Patched spawned game.dat PID=" + pid + " result=" + r);
-                    if (r == 1 || r == 2) return 0;
+                    if (r == 1 || r == 2)
+                    {
+                        EnsureMultiCoreAfterStartup(pid, paths.UnlockerDir);
+                        return 0;
+                    }
                 }
                 catch { }
             }

@@ -136,35 +136,37 @@ $choice = Read-Host "Seciminiz / Choice (Varsayilan / Default = 1)"
 if ([string]::IsNullOrWhiteSpace($choice)) { $choice = "1" }
 
 if ($choice -eq "1" -or $choice -eq "2" -or -not (Test-Path $OptionsPath)) {
-    $lod = if ($choice -eq "2") { "High" } else { "UltraHigh" }
+    $isUltra = ($choice -ne "2")
+    $modelShaderLod = if ($isUltra) { "UltraHigh" } else { "High" }
+    $staticLod = if ($isUltra) { "Custom" } else { "High" }
     $optLines = @(
         "AllHealthBars = yes",
         "AlternateMouseSetup = no",
         "AmbientVolume = 100.000000",
-        "AnimationLOD = $lod",
+        "AnimationLOD = High",
         "AudioLOD = High",
         "Brightness = 50",
         "DecalLOD = High",
-        "EffectsLOD = $lod",
+        "EffectsLOD = High",
         "FlashTutorial = 0",
         "HasSeenLogoMovies = yes",
-        "IdealStaticGameLOD = $lod",
-        "ModelLOD = $lod",
+        "IdealStaticGameLOD = High",
+        "ModelLOD = $modelShaderLod",
         "MovieVolume = 100.000000",
         "MusicVolume = 100.000000",
         "Resolution = $ScreenW $ScreenH",
         "SFXVolume = 100.000000",
         "ScrollFactor = 50",
         "SendDelay = no",
-        "ShaderLOD = $lod",
-        "ShadowLOD = $lod",
-        "StaticGameLOD = $lod",
+        "ShaderLOD = $modelShaderLod",
+        "ShadowLOD = High",
+        "StaticGameLOD = $staticLod",
         "TerrainLOD = High",
         "TextureQualityLOD = High",
         "TimesInGame = 1",
         "UseEAX3 = no",
         "VoiceVolume = 100.000000",
-        "WaterLOD = $lod",
+        "WaterLOD = High",
         ""
     )
     [System.IO.File]::WriteAllBytes($OptionsPath, [System.Text.Encoding]::ASCII.GetBytes(($optLines -join "`r`n")))
@@ -189,6 +191,8 @@ d3d9.samplerLodBias = -0.5
 d3d9.clampNegativeLodBias = False
 d3d9.forceSampleRateShading = True
 d3d9.countLosableResources = False
+dxvk.numCompilerThreads = 4
+dxvk.trackPipelineLifetime = False
 "@
 [System.IO.File]::WriteAllText($DxvkConf, $DxvkOptimized, [System.Text.Encoding]::ASCII)
 Copy-Item -LiteralPath $DxvkConf -Destination (Join-Path $UnlockerDir "dxvk.conf.bak") -Force

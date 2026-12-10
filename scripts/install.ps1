@@ -33,7 +33,7 @@ function Find-AotRRoot {
 }
 
 Write-Host "==============================================================" -ForegroundColor Cyan
-Write-Host "   Age of the Ring (v9/v10) - 60+ FPS & Ultra Fix Pack v1.0   " -ForegroundColor Cyan
+Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.2  " -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -44,8 +44,9 @@ if (-not $AotRRoot) {
     $AotRRoot = $AotRRoot.Trim('"')
 }
 
-if (-not (Test-Path (Join-Path $AotRRoot "rotwk\game.dat"))) {
-    Write-Host "[HATA / ERROR] '$AotRRoot\rotwk\game.dat' bulunamadi!" -ForegroundColor Red
+$GameDatPath = Join-Path $AotRRoot "rotwk\game.dat"
+if (-not (Test-Path $GameDatPath)) {
+    Write-Host "[HATA / ERROR] '$GameDatPath' bulunamadi!" -ForegroundColor Red
     exit 1
 }
 
@@ -55,13 +56,17 @@ $DesktopDir = [Environment]::GetFolderPath("Desktop")
 $ShortcutPath = Join-Path $DesktopDir "Age of the Ring (60 FPS).lnk"
 $UnlockerDir = Join-Path $AotRRoot "FPS_Unlocker"
 $TargetExe = Join-Path $AotRRoot "AotR_60FPS.exe"
+$IfeoPerfKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\game.dat\PerfOptions"
+$GpuPrefKey = "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences"
 
 if ($Uninstall) {
     Get-Process -Name "AotR_60FPS" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     if (Test-Path $ShortcutPath) { Remove-Item -LiteralPath $ShortcutPath -Force }
     if (Test-Path $TargetExe) { Remove-Item -LiteralPath $TargetExe -Force }
     if (Test-Path $UnlockerDir) { Remove-Item -LiteralPath $UnlockerDir -Recurse -Force }
-    Write-Host "[OK] 60+ FPS paketi temiz bir sekilde kaldirildi / Uninstalled cleanly." -ForegroundColor Green
+    if (Test-Path $IfeoPerfKey) { Remove-Item -LiteralPath $IfeoPerfKey -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $GpuPrefKey) { Remove-ItemProperty -Path $GpuPrefKey -Name $GameDatPath -ErrorAction SilentlyContinue }
+    Write-Host "[OK] 60+ FPS paketi ve sistem ayarlari temiz bir sekilde kaldirildi / Uninstalled cleanly." -ForegroundColor Green
     exit 0
 }
 
@@ -90,10 +95,12 @@ if ($MonitorHz -lt 30) { $MonitorHz = 60 }
 $RecommendedFps = [Math]::Floor($MonitorHz / 15) * 15
 if ($RecommendedFps -lt 60) { $RecommendedFps = 60 }
 if ($RecommendedFps -gt 165) { $RecommendedFps = 165 }
+$CompilerThreads = [Math]::Max(2, [Math]::Min(8, [int]([Environment]::ProcessorCount / 2)))
 
 Write-Host "[+] Ekran / Display: ${ScreenW}x${ScreenH} @ ${MonitorHz}Hz -> Hedef FPS: $RecommendedFps FPS (1x Normal Oyun Hizi)" -ForegroundColor Green
+Write-Host "[+] Islemci / CPU: $([Environment]::ProcessorCount) Izlek (DXVK Derleyici: $CompilerThreads Thread)" -ForegroundColor Green
 
-# Build AotR_60FPS.exe from source if needed
+# Build AotR_60FPS.exe from source if csc.exe is available
 $BuiltExe = Join-Path $RepoRoot "bin\AotR_60FPS.exe"
 $CscPath = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
 if ((Test-Path (Join-Path $RepoRoot "src\AotR_60FPS.cs")) -and (Test-Path $CscPath)) {
@@ -115,7 +122,17 @@ Copy-Item -LiteralPath $BuiltExe -Destination $TargetExe -Force
 $SageIni = "; SAGE Unlocked - Age of the Ring (1x Normal Oyun Hizi / Normal Game Speed)`r`n; fps: 15'in kati olmali / multiple of 15 (60, 75, 90, 120, 135, 165)`r`nfps=$RecommendedFps`r`n"
 [System.IO.File]::WriteAllText((Join-Path $UnlockerDir "SAGEUnlocked.ini"), $SageIni, [System.Text.Encoding]::ASCII)
 
-# 2. Fix Runtime Error (game.dat+0x006cac78) & set UltraHigh Options.ini in AppData\Roaming\Age of the Ring
+# 2. Windows Kernel PerfOptions (High CPU, High Disk I/O, Max RAM Page Priority) & High-Performance GPU Binding
+New-Item -Path $IfeoPerfKey -Force | Out-Null
+Set-ItemProperty -Path $IfeoPerfKey -Name "CpuPriorityClass" -Type DWord -Value 3
+Set-ItemProperty -Path $IfeoPerfKey -Name "IoPriority" -Type DWord -Value 3
+Set-ItemProperty -Path $IfeoPerfKey -Name "PagePriority" -Type DWord -Value 5
+
+New-Item -Path $GpuPrefKey -Force | Out-Null
+Set-ItemProperty -Path $GpuPrefKey -Name $GameDatPath -Type String -Value "GpuPreference=2;"
+Write-Host "[+] Windows Kernel PerfOptions (Yuksek CPU + SSD I/O + RAM Onceligi) ve Harici GPU kilidi uygulandi!" -ForegroundColor Green
+
+# 3. Fix Runtime Error (game.dat+0x006cac78) & apply Battle-Optimized Options.ini
 $RoamingAotR = Join-Path $env:APPDATA "Age of the Ring"
 if (Test-Path "HKLM:\SOFTWARE\WOW6432Node\AotR") {
     $regApp = (Get-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\AotR" -ErrorAction SilentlyContinue).AppDataPath
@@ -126,54 +143,67 @@ New-Item -ItemType Directory -Path (Join-Path $RoamingAotR "maps") -Force | Out-
 
 $OptionsPath = Join-Path $RoamingAotR "Options.ini"
 Write-Host ""
-Write-Host "Grafik Ayari / Graphics Preset:" -ForegroundColor Yellow
-Write-Host "  [1] UltraHigh - Maksimum Kalite (Onerilen / Recommended)"
-Write-Host "  [2] High      - Dengeli Yuksek Kalite"
+Write-Host "Performans ve Grafik Profili / Performance & Graphics Profile:" -ForegroundColor Yellow
+Write-Host "  [1] Savas-Ultra (Battle-Ultra) - Ultra Modeller/Zirhlar + Kalabalik Savaslarda Yuksek FPS (Onerilen)"
+Write-Host "  [2] Maksimum Savas FPS (4v4 / 8 Ordu Kusatma) - En Akici Devasa Savas Performansi"
+Write-Host "  [3] Saf Ultra (Pure Ultra) - Tum Ayarlar En Yuksekte (GPU Golgeli)"
 if (Test-Path $OptionsPath) {
-    Write-Host "  [3] Mevcut Options.ini ayarlarimi koru / Keep my current Options.ini"
+    Write-Host "  [4] Mevcut Options.ini ayarlarimi koru / Keep my current Options.ini"
 }
 $choice = Read-Host "Seciminiz / Choice (Varsayilan / Default = 1)"
 if ([string]::IsNullOrWhiteSpace($choice)) { $choice = "1" }
 
-if ($choice -eq "1" -or $choice -eq "2" -or -not (Test-Path $OptionsPath)) {
-    $isUltra = ($choice -ne "2")
-    $modelShaderLod = if ($isUltra) { "UltraHigh" } else { "High" }
-    $staticLod = if ($isUltra) { "Custom" } else { "High" }
+if ($choice -in @("1", "2", "3") -or -not (Test-Path $OptionsPath)) {
+    switch ($choice) {
+        "2" {
+            $animLod = "Medium"; $fxLod = "Low"; $modelLod = "High"; $shaderLod = "High"
+            $shadowLod = "Off"; $waterLod = "Low"; $decalLod = "Low"; $profileLabel = "Max Battle FPS"
+        }
+        "3" {
+            $animLod = "High"; $fxLod = "High"; $modelLod = "UltraHigh"; $shaderLod = "UltraHigh"
+            $shadowLod = "High"; $waterLod = "High"; $decalLod = "High"; $profileLabel = "Pure Ultra"
+        }
+        default {
+            $animLod = "Medium"; $fxLod = "Medium"; $modelLod = "UltraHigh"; $shaderLod = "UltraHigh"
+            $shadowLod = "High"; $waterLod = "Medium"; $decalLod = "High"; $profileLabel = "Battle-Ultra"
+        }
+    }
     $optLines = @(
         "AllHealthBars = yes",
         "AlternateMouseSetup = no",
         "AmbientVolume = 100.000000",
-        "AnimationLOD = High",
+        "AnimationLOD = $animLod",
         "AudioLOD = High",
         "Brightness = 50",
-        "DecalLOD = High",
-        "EffectsLOD = High",
+        "DecalLOD = $decalLod",
+        "EffectsLOD = $fxLod",
         "FlashTutorial = 0",
         "HasSeenLogoMovies = yes",
         "IdealStaticGameLOD = High",
-        "ModelLOD = $modelShaderLod",
+        "IsThreadedLoad = yes",
+        "ModelLOD = $modelLod",
         "MovieVolume = 100.000000",
         "MusicVolume = 100.000000",
         "Resolution = $ScreenW $ScreenH",
         "SFXVolume = 100.000000",
         "ScrollFactor = 50",
         "SendDelay = no",
-        "ShaderLOD = $modelShaderLod",
-        "ShadowLOD = High",
-        "StaticGameLOD = $staticLod",
+        "ShaderLOD = $shaderLod",
+        "ShadowLOD = $shadowLod",
+        "StaticGameLOD = Custom",
         "TerrainLOD = High",
         "TextureQualityLOD = High",
         "TimesInGame = 1",
         "UseEAX3 = no",
         "VoiceVolume = 100.000000",
-        "WaterLOD = High",
+        "WaterLOD = $waterLod",
         ""
     )
     [System.IO.File]::WriteAllBytes($OptionsPath, [System.Text.Encoding]::ASCII.GetBytes(($optLines -join "`r`n")))
-    Write-Host "[+] Options.ini ($lod, ${ScreenW}x${ScreenH}) olusturuldu -> 2005 CPU benchmark cokmesi giderildi!" -ForegroundColor Green
+    Write-Host "[+] Options.ini ($profileLabel, ${ScreenW}x${ScreenH}) olusturuldu!" -ForegroundColor Green
 }
 
-# 3. Enable DXVK + 16x Anisotropic Filtering + -0.5 Mipmap Sharpening + Alt+Tab Reset Protection
+# 4. Enable DXVK + 4096 MB Ceiling + Fastpath Clears + 16x Anisotropic + -0.5 Mipmap Sharpening
 $LauncherCfg = Join-Path $RoamingAotR "Launcher Files\config\aotr_settings.ini"
 if (Test-Path $LauncherCfg) {
     $cfgTxt = [System.IO.File]::ReadAllText($LauncherCfg)
@@ -184,14 +214,16 @@ if (Test-Path $LauncherCfg) {
 
 $DxvkConf = Join-Path $AotRRoot "rotwk\dxvk.conf"
 $DxvkOptimized = @"
-d3d9.maxAvailableMemory = 3900
+d3d9.maxAvailableMemory = 4096
 d3d9.cachedDynamicBuffers = True
+d3d9.lenientClear = True
+d3d9.floatEmulation = True
 d3d9.samplerAnisotropy = 16
 d3d9.samplerLodBias = -0.5
 d3d9.clampNegativeLodBias = False
 d3d9.forceSampleRateShading = True
 d3d9.countLosableResources = False
-dxvk.numCompilerThreads = 4
+dxvk.numCompilerThreads = $CompilerThreads
 dxvk.trackPipelineLifetime = False
 "@
 [System.IO.File]::WriteAllText($DxvkConf, $DxvkOptimized, [System.Text.Encoding]::ASCII)
@@ -201,9 +233,9 @@ $D3d9Path = Join-Path $AotRRoot "rotwk\d3d9.dll"
 if (Test-Path $D3d9Path) {
     Copy-Item -LiteralPath $D3d9Path -Destination (Join-Path $UnlockerDir "d3d9.dll.bak") -Force
 }
-Write-Host "[+] DXVK 16x Anisotropic + Doku Keskinlestirme (-0.5 LOD) + 3900 MB VRAM + Alt-Tab korumasi uygulandi!" -ForegroundColor Green
+Write-Host "[+] DXVK Fastpath (4096 MB VRAM + 16x AF + -0.5 LOD Keskinlik + $CompilerThreads Thread) uygulandi!" -ForegroundColor Green
 
-# 4. Create Desktop Shortcut with official AotR Ring Icon
+# 5. Create Desktop Shortcut with official AotR Ring Icon
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = $TargetExe
@@ -215,6 +247,6 @@ Write-Host "[+] Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor G
 
 Write-Host ""
 Write-Host "==============================================================" -ForegroundColor Green
-Write-Host " KURULUM TAMAMLANDI! / INSTALLATION COMPLETE!" -ForegroundColor Green
+Write-Host " KURULUM TAMAMLANDI! (v1.2.0 Extreme Battle Performance)" -ForegroundColor Green
 Write-Host " Masaustundeki 'Age of the Ring (60 FPS)' kisayolundan girin!" -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Green

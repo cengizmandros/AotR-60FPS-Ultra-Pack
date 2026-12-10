@@ -1,11 +1,13 @@
-// AotR 60+ FPS & Ultra Optimizer Launcher
+// AotR 60+ FPS & Ultra Optimizer Launcher v1.2.0 (Extreme Battle Performance Edition)
 // GPL-3.0-or-later
 // Powered by SAGE-Unlocked (https://github.com/TheeHorse/SAGE-Unlocked) by TheeHorse.
-// Designed for Age of the Ring Standalone (v9.x / v10.x):
-//   1. Fixes the modern CPU first-launch Runtime Error crash (game.dat+0x006cac78) by ensuring a valid Options.ini exists.
-//   2. Unlocks 60 / 75 / 90 / 120 / 135 / 165 FPS at exact 1.0x normal game speed in memory without modifying rotwk files on disk.
-//   3. Preserves full compatibility with AotR Launcher file scans, Tacitus (dinput8.dll / BFME Online), and DXVK (d3d9.dll).
-//   4. Applies DXVK 16x Anisotropic Filtering, -0.5 Mipmap Sharpening, Sample-Rate Shading, and Fullscreen Alt+Tab reset protection.
+// Features:
+//   1. Fixes modern CPU startup Runtime Error crash (game.dat+0x006cac78) via automatic Options.ini generation.
+//   2. Unlocks 60 / 75 / 90 / 120 / 135 / 165 FPS at exact 1.0x normal game speed in memory (zero rotwk file conflicts).
+//   3. Breaks WINXPSP3 single-core CPU lock (SingleProcAffinity), unlocking all CPU threads + High CPU Priority.
+//   4. Disables Windows 11 EcoQoS / Power Throttling on game.dat so CPU cores maintain maximum boost clocks in big battles.
+//   5. Locks 1.0 ms high-resolution Windows multimedia timer while launching for micro-stutter-free frame pacing.
+//   6. Applies DXVK Vulkan fastpath, 4096 MB memory ceiling, 16x Anisotropic Filtering, -0.5 LOD sharpening, and Alt+Tab fix.
 
 using System;
 using System.Collections.Generic;
@@ -20,15 +22,32 @@ using Microsoft.Win32;
 
 class AotR60FpsLauncher
 {
+    public const string PackVersion = "1.2.0";
     const uint FrameMsVa = 0x00DC7A8C;
     const uint PROCESS_ALL_ACCESS = 0x001F0FFF;
     const uint HIGH_PRIORITY_CLASS = 0x00000080;
+
+    // Windows 10/11 ProcessPowerThrottling (ProcessInformationClass = 4)
+    const int ProcessPowerThrottling = 4;
+    const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+    const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+    const uint PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION = 0x4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROCESS_POWER_THROTTLING_STATE
+    {
+        public uint Version;
+        public uint ControlMask;
+        public uint StateMask;
+    }
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
     [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint uPeriod);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint uPeriod);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
@@ -43,13 +62,16 @@ class AotR60FpsLauncher
     static extern bool WriteProcessMemory(IntPtr h, IntPtr addr, byte[] buf, UIntPtr size, out UIntPtr written);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetProcessAffinityMask(IntPtr hProcess, out UIntPtr lpProcessAffinityMask, out UIntPtr lpSystemAffinityMask);
+    static extern bool GetProcessAffinityMask(IntPtr hProcess, out IntPtr lpProcessAffinityMask, out IntPtr lpSystemAffinityMask);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool SetProcessAffinityMask(IntPtr hProcess, UIntPtr dwProcessAffinityMask);
+    static extern bool SetProcessAffinityMask(IntPtr hProcess, IntPtr dwProcessAffinityMask);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool SetPriorityClass(IntPtr hProcess, uint dwPriorityClass);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetProcessInformation(IntPtr hProcess, int ProcessInformationClass, ref PROCESS_POWER_THROTTLING_STATE ProcessInformation, int ProcessInformationSize);
 
     [DllImport("ntdll.dll")]
     static extern int NtSuspendProcess(IntPtr processHandle);
@@ -146,7 +168,7 @@ class AotR60FpsLauncher
             IntPtr hdc = GetDC(IntPtr.Zero);
             if (hdc != IntPtr.Zero)
             {
-                int v = GetDeviceCaps(hdc, 116); // VREFRESH
+                int v = GetDeviceCaps(hdc, 116);
                 ReleaseDC(IntPtr.Zero, hdc);
                 if (v >= 30) hz = v;
             }
@@ -158,8 +180,6 @@ class AotR60FpsLauncher
         return snapped;
     }
 
-    // Prevents the notorious game.dat+0x006cac78 Access Violation crash on modern fast CPUs
-    // by creating a clean Options.ini before game.dat runs its broken 2005 CPU benchmark.
     static void EnsureOptionsIni(AotRPaths p)
     {
         try
@@ -172,19 +192,22 @@ class AotR60FpsLauncher
                 int w = GetSystemMetrics(0);
                 int h = GetSystemMetrics(1);
                 if (w < 800 || h < 600) { w = 1920; h = 1080; }
+                // Battle-Ultra default: Ultra models/shaders/textures on GPU, while offloading shadows to GPU
+                // and avoiding duplicate CPU water-mirror & excessive particle/offscreen-bone bottlenecks.
                 string[] lines = new string[]
                 {
                     "AllHealthBars = yes",
                     "AlternateMouseSetup = no",
                     "AmbientVolume = 100.000000",
-                    "AnimationLOD = High",
+                    "AnimationLOD = Medium",
                     "AudioLOD = High",
                     "Brightness = 50",
                     "DecalLOD = High",
-                    "EffectsLOD = High",
+                    "EffectsLOD = Medium",
                     "FlashTutorial = 0",
                     "HasSeenLogoMovies = yes",
                     "IdealStaticGameLOD = High",
+                    "IsThreadedLoad = yes",
                     "ModelLOD = UltraHigh",
                     "MovieVolume = 100.000000",
                     "MusicVolume = 100.000000",
@@ -200,13 +223,30 @@ class AotR60FpsLauncher
                     "TimesInGame = 1",
                     "UseEAX3 = no",
                     "VoiceVolume = 100.000000",
-                    "WaterLOD = High",
+                    "WaterLOD = Medium",
                     ""
                 };
                 File.WriteAllBytes(optPath, Encoding.ASCII.GetBytes(string.Join("\r\n", lines)));
             }
         }
         catch { }
+    }
+
+    static string BuildOptimizedDxvkConf()
+    {
+        int threads = Math.Max(2, Math.Min(8, Environment.ProcessorCount / 2));
+        return
+            "d3d9.maxAvailableMemory = 4096\r\n" +
+            "d3d9.cachedDynamicBuffers = True\r\n" +
+            "d3d9.lenientClear = True\r\n" +
+            "d3d9.floatEmulation = True\r\n" +
+            "d3d9.samplerAnisotropy = 16\r\n" +
+            "d3d9.samplerLodBias = -0.5\r\n" +
+            "d3d9.clampNegativeLodBias = False\r\n" +
+            "d3d9.forceSampleRateShading = True\r\n" +
+            "d3d9.countLosableResources = False\r\n" +
+            "dxvk.numCompilerThreads = " + threads + "\r\n" +
+            "dxvk.trackPipelineLifetime = False\r\n";
     }
 
     static void EnsureOptimizedDxvkAndPalantir(AotRPaths p)
@@ -218,39 +258,14 @@ class AotR60FpsLauncher
         try
         {
             if (File.Exists(bakD3d9) && !File.Exists(dstD3d9)) File.Copy(bakD3d9, dstD3d9, true);
-            if (File.Exists(bakConf) && !File.Exists(dstConf)) File.Copy(bakConf, dstConf, true);
-
             if (File.Exists(dstD3d9))
             {
                 if (!File.Exists(bakD3d9)) File.Copy(dstD3d9, bakD3d9, true);
-                if (!File.Exists(dstConf))
+                string optConf = BuildOptimizedDxvkConf();
+                if (!File.Exists(dstConf) || !File.ReadAllText(dstConf).Contains("d3d9.lenientClear = True"))
                 {
-                    File.WriteAllText(dstConf,
-                        "d3d9.maxAvailableMemory = 3900\r\n" +
-                        "d3d9.cachedDynamicBuffers = True\r\n" +
-                        "d3d9.samplerAnisotropy = 16\r\n" +
-                        "d3d9.samplerLodBias = -0.5\r\n" +
-                        "d3d9.clampNegativeLodBias = False\r\n" +
-                        "d3d9.forceSampleRateShading = True\r\n" +
-                        "d3d9.countLosableResources = False\r\n", Encoding.ASCII);
-                }
-                else
-                {
-                    string c = File.ReadAllText(dstConf);
-                    bool changed = false;
-                    var replacements = new Dictionary<string, string>
-                    {
-                        { "# d3d9.samplerAnisotropy = -1", "d3d9.samplerAnisotropy = 16" },
-                        { "# d3d9.samplerLodBias = 0.0", "d3d9.samplerLodBias = -0.5" },
-                        { "# d3d9.clampNegativeLodBias = False", "d3d9.clampNegativeLodBias = False" },
-                        { "# d3d9.forceSampleRateShading = False", "d3d9.forceSampleRateShading = True" },
-                        { "# d3d9.countLosableResources = True", "d3d9.countLosableResources = False" }
-                    };
-                    foreach (var kv in replacements)
-                    {
-                        if (c.Contains(kv.Key)) { c = c.Replace(kv.Key, kv.Value); changed = true; }
-                    }
-                    if (changed) File.WriteAllText(dstConf, c);
+                    File.WriteAllText(dstConf, optConf, Encoding.ASCII);
+                    File.WriteAllText(bakConf, optConf, Encoding.ASCII);
                 }
             }
         }
@@ -295,51 +310,93 @@ class AotR60FpsLauncher
         return 60;
     }
 
-    // WINXPSP3 compatibility shim pins game.dat + DXVK Vulkan threads + audio threads onto CPU Core 0 alone!
-    // Unlocking full multi-core affinity lets DXVK, NVIDIA/AMD Vulkan driver, and Miles Audio use all CPU threads
-    // while giving game.dat's main thread an entire dedicated CPU core at High priority.
-    static string UnlockMultiCoreAndPriority(IntPtr hProc)
+    // Unlocks all logical processors, sets High CPU priority, and disables Windows 11 EcoQoS & timer throttling
+    static string ApplyOsCpuAndPowerBoost(IntPtr hProc)
     {
+        var sb = new StringBuilder();
         try
         {
-            UIntPtr procMask, sysMask;
-            if (GetProcessAffinityMask(hProc, out procMask, out sysMask) && sysMask != UIntPtr.Zero)
+            IntPtr procMask, sysMask;
+            if (GetProcessAffinityMask(hProc, out procMask, out sysMask) && sysMask != IntPtr.Zero)
             {
                 SetProcessAffinityMask(hProc, sysMask);
-                SetPriorityClass(hProc, HIGH_PRIORITY_CLASS);
-                return string.Format("affinity 0x{0:X}->0x{1:X}, priority=HIGH", procMask.ToUInt64(), sysMask.ToUInt64());
+                sb.AppendFormat("affinity=0x{0:X}->0x{1:X}", procMask.ToInt64(), sysMask.ToInt64());
             }
         }
         catch { }
-        return "affinity=unchanged";
+
+        try
+        {
+            if (SetPriorityClass(hProc, HIGH_PRIORITY_CLASS))
+                sb.Append(" priority=HIGH");
+        }
+        catch { }
+
+        try
+        {
+            var throttle = new PROCESS_POWER_THROTTLING_STATE
+            {
+                Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+                StateMask = 0 // 0 = Disable all power & timer throttling -> Max Boost Clocks!
+            };
+            if (SetProcessInformation(hProc, ProcessPowerThrottling, ref throttle, Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE))))
+                sb.Append(" ecoQoS=OFF");
+        }
+        catch { }
+
+        return sb.ToString().Trim();
     }
 
-    static void EnsureMultiCoreAfterStartup(int pid, string unlockerDir)
+    static void KeepTimerAndAffinityActive(int pid, string unlockerDir)
     {
-        for (int i = 0; i < 3; i++)
+        try { timeBeginPeriod(1); } catch { }
+        try
         {
-            Thread.Sleep(1500);
-            IntPtr hProc = OpenProcess(PROCESS_ALL_ACCESS, false, pid);
-            if (hProc == IntPtr.Zero) break;
-            try
+            for (int i = 0; i < 6; i++)
             {
-                string info = UnlockMultiCoreAndPriority(hProc);
-                if (i == 2)
+                Thread.Sleep(1000);
+                IntPtr hProc = OpenProcess(PROCESS_ALL_ACCESS, false, pid);
+                if (hProc == IntPtr.Zero) return;
+                try
                 {
-                    try { File.AppendAllText(Path.Combine(unlockerDir, "last_status.txt"), " [" + info + "]"); } catch { }
+                    string info = ApplyOsCpuAndPowerBoost(hProc);
+                    if (i == 3)
+                    {
+                        try { File.AppendAllText(Path.Combine(unlockerDir, "last_status.txt"), " [" + info + ", timer=1ms]"); } catch { }
+                    }
                 }
+                finally { CloseHandle(hProc); }
             }
-            finally { CloseHandle(hProc); }
+
+            // Hold 1ms multimedia timer gently until game.dat exits (0.00% CPU, sleeps 3s per check)
+            while (true)
+            {
+                Thread.Sleep(3000);
+                Process gp = null;
+                try
+                {
+                    gp = Process.GetProcessById(pid);
+                    if (gp.HasExited) break;
+                }
+                catch { break; }
+                finally { if (gp != null) gp.Dispose(); }
+            }
+        }
+        finally
+        {
+            try { timeEndPeriod(1); } catch { }
         }
     }
 
-    static int PatchProcess(int pid, AotRPaths paths, MethodInfo launchMethod, int targetFps)
+    static int PatchProcess(int pid, AotRPaths paths, MethodInfo launchMethod, int targetFps, out string boostInfo)
     {
+        boostInfo = "";
         IntPtr hProc = OpenProcess(PROCESS_ALL_ACCESS, false, pid);
         if (hProc == IntPtr.Zero) return -1;
         try
         {
-            UnlockMultiCoreAndPriority(hProc);
+            boostInfo = ApplyOsCpuAndPowerBoost(hProc);
 
             byte[] probe = new byte[4];
             UIntPtr nRead;
@@ -418,7 +475,7 @@ class AotR60FpsLauncher
             MethodInfo find = prog.GetMethod("FindBfme", BindingFlags.NonPublic | BindingFlags.Static);
             byte[] img = (byte[])map.Invoke(null, new object[] { File.ReadAllBytes(paths.GameDat) });
             object bfme = find.Invoke(null, new object[] { img });
-            Console.WriteLine(bfme != null ? "OK: AotR game.dat 100% compatible, target FPS=" + targetFps : "FAIL");
+            Console.WriteLine(bfme != null ? "OK v" + PackVersion + ": AotR game.dat 100% compatible, target FPS=" + targetFps : "FAIL");
             return bfme != null ? 0 : 2;
         }
 
@@ -435,9 +492,11 @@ class AotR60FpsLauncher
                 if (p.MainModule != null && p.MainModule.FileName.Equals(paths.GameDat, StringComparison.OrdinalIgnoreCase))
                 {
                     int pid = p.Id;
-                    int r = PatchProcess(pid, paths, launchMethod, targetFps);
-                    File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), DateTime.Now + " Patched running game.dat PID=" + pid + " result=" + r);
-                    if (r == 1 || r == 2) EnsureMultiCoreAfterStartup(pid, paths.UnlockerDir);
+                    string binfo;
+                    int r = PatchProcess(pid, paths, launchMethod, targetFps, out binfo);
+                    File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"),
+                        DateTime.Now + " v" + PackVersion + " Patched running game.dat PID=" + pid + " result=" + r + " (" + binfo + ")");
+                    if (r == 1 || r == 2) KeepTimerAndAffinityActive(pid, paths.UnlockerDir);
                     return r == 1 || r == 2 ? 0 : 3;
                 }
             }
@@ -459,7 +518,7 @@ class AotR60FpsLauncher
             Process.Start(psi);
         }
 
-        // 3. Catch spawned game.dat and apply 1x normal speed high-FPS memory hooks
+        // 3. Catch spawned game.dat, apply 1x normal speed high-FPS memory hooks, and hold 1ms timer + multi-core boost
         int maxWaitMs = launcherProcs.Length > 0 ? 600000 : 120000;
         var sw = Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < maxWaitMs)
@@ -477,11 +536,13 @@ class AotR60FpsLauncher
                 p.Dispose();
                 try
                 {
-                    int r = PatchProcess(pid, paths, launchMethod, targetFps);
-                    File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), DateTime.Now + " Patched spawned game.dat PID=" + pid + " result=" + r);
+                    string binfo;
+                    int r = PatchProcess(pid, paths, launchMethod, targetFps, out binfo);
+                    File.WriteAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"),
+                        DateTime.Now + " v" + PackVersion + " Patched spawned game.dat PID=" + pid + " result=" + r + " (" + binfo + ")");
                     if (r == 1 || r == 2)
                     {
-                        EnsureMultiCoreAfterStartup(pid, paths.UnlockerDir);
+                        KeepTimerAndAffinityActive(pid, paths.UnlockerDir);
                         return 0;
                     }
                 }

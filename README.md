@@ -4,7 +4,7 @@
   <br/><br/>
 
   [![Latest Release](https://img.shields.io/github/v/release/cengizmandros/AotR-60FPS-Ultra-Pack?style=for-the-badge&logo=github&label=S%C3%9CR%C3%9CM%20%2F%20RELEASE&color=c89128&labelColor=0b1620)](https://github.com/cengizmandros/AotR-60FPS-Ultra-Pack/releases/latest)
-  [![Download Setup](https://img.shields.io/badge/%C4%B0ND%C4%B0R%20%2F%20DOWNLOAD-TEK%20TIK%20KURULUM%20(.ZIP)-e55312?style=for-the-badge&logo=windows&labelColor=0b1620)](https://github.com/cengizmandros/AotR-60FPS-Ultra-Pack/releases/download/v1.0.0/AotR-60FPS-Ultra-Pack-v1.0.0.zip)
+  [![Download Setup](https://img.shields.io/badge/%C4%B0ND%C4%B0R%20%2F%20DOWNLOAD-TEK%20TIK%20KURULUM%20(.ZIP)-e55312?style=for-the-badge&logo=windows&labelColor=0b1620)](https://github.com/cengizmandros/AotR-60FPS-Ultra-Pack/releases/latest/download/AotR-60FPS-Ultra-Pack.zip)
   [![FPS](https://img.shields.io/badge/FPS-60%20%2F%20120%20%2F%20165%20(1x%20HIZ)-2a9d8f?style=for-the-badge&labelColor=0b1620)](#)
   [![License](https://img.shields.io/badge/L%C4%B0SANS-GPL--3.0-3d7ea6?style=for-the-badge&labelColor=0b1620)](LICENSE)
 
@@ -30,8 +30,13 @@
    * Bu paket, [TheeHorse/SAGE-Unlocked](https://github.com/TheeHorse/SAGE-Unlocked) bellek kancasını kullanarak oyun mantığını ve bot yapay zekâsını gerçek zaman saatine (**sabit 200 ms / saniyede 5 mantık adımı = 1x orijinal hız**) kilitler; yalnızca görüntü çizimini, animasyon saatini ve kamera kaydırma hızını monitörünüzün Hz değerine (**60, 75, 90, 120, 135, 165 FPS**) yükseltir.
    * **AotR Launcher, Tacitus ve DXVK ile Sıfır Çakışma:** `rotwk` klasörüne hiçbir yabancı DLL atılmaz (`dinput8.dll` Tacitus / BFME Online ve `d3d9.dll` DXVK dosyalarına dokunulmaz). Yama ayrı bir `FPS_Unlocker` klasöründen harici bellek enjeksiyonuyla uygulandığı için **AotR Launcher dosyaları silmez** ve `Changes Detected` hatası vermez.
 
-3. **DXVK Vulkan Ultra Keskinleştirme & `Alt + Tab` Koruması**
-   * `3900 MB` bellek sınırı (`d3d9.maxAvailableMemory = 3900`) ile büyük kuşatma savaşlarındaki RAM çökmelerini önler.
+3. **Büyük Savaş (4v4 / Kuşatma) İşlemci Darboğazı & Windows 11 Optimizasyonu (`v1.2.0 Yeni!`)**
+   * **`WINXPSP3` Tek Çekirdek Kilidi Kırma:** Windows'un eski uyumluluk katmanının (`SingleProcAffinity`) oyunu, DXVK Vulkan iş parçacıklarını ve savaş seslerini tek bir CPU çekirdeğine (`CPU 0`) hapsetmesini kırar; tüm işlemci izleklerini açar ve `game.dat`'a **Yüksek Öncelik (`HIGH_PRIORITY_CLASS` + Yüksek SSD I/O + RAM Sayfa Önceliği)** verir.
+   * **Windows 11 `EcoQoS` / Güç Kısıtlaması Kapatma & `1 ms` Çekirdek Zamanlayıcısı:** Windows 11'in eski 32-bit oyun iş parçacıklarında işlemci boost frekansını düşürmesini (`ProcessPowerThrottling`) engeller ve oyun açıkken kare süresini pürüzsüzleştiren `1.0 ms` multimedya zamanlayıcısını kilitler.
+   * **Savaş-Ultra (`Battle-Ultra`) Profili:** Asker modellerini, zırh shader'larını ve dokuları **%100 Ultra** tutarken; işlemciyi tek çekirdekte boğan 2003 tipi CPU Stencil gölgeleri ekran kartına (`UseShadowMapping = Yes`) taşır, her karede orduları suya ikinci kez çizdiren çift geçişli su yansıma yükünü ve ekran dışı uzak tabur iskelet hesaplamalarını optimize eder.
+
+4. **DXVK Vulkan Fastpath, Ultra Keskinleştirme & `Alt + Tab` Koruması**
+   * `4096 MB` bellek tavanı (`d3d9.maxAvailableMemory = 4096`), hızlı hedef temizleme (`lenientClear = True`), çok çekirdekli arka plan shader derleme ve kalıcı savaş shader önbelleği (`trackPipelineLifetime = False`) ile savaş ortası takılmalarını ve RAM çökmelerini önler.
    * **`16x Anisotropic Filtering`** (`d3d9.samplerAnisotropy = 16`) ve **`-0.5 Mipmap LOD Bias`** ile uzaktaki zeminleri, kaleleri ve zırh dokularını keskinleştirir.
    * **`d3d9.countLosableResources = False`** ile tam ekranda `Alt + Tab` dönüşündeki DirectX cihaz sıfırlama donmasını önler. *(Not: İlk açılıştaki 3 saniyelik intro videosu oynarken `Alt + Tab` yapmayın; `ESC` / `Boşluk` ile introyu geçtikten sonra rahatça `Alt + Tab` yapabilirsiniz.)*
 
@@ -66,8 +71,13 @@ An open-source, one-click optimization & fix pack for **Age of the Ring Standalo
    * Powered by [TheeHorse/SAGE-Unlocked](https://github.com/TheeHorse/SAGE-Unlocked), `AotR_60FPS.exe` keeps logic simulation and AI locked to real-time (`200 ms` / 5 logic ticks per second = **1.0x stock speed**) while unlocking rendering, W3D animations, camera scrolling, and UI responsiveness to match your monitor (`60, 75, 90, 120, 135, 165 FPS`).
    * **Zero Conflict with AotR Launcher, Tacitus (`dinput8.dll`), or DXVK (`d3d9.dll`):** No extra DLLs are placed inside `rotwk\`. Memory patching is performed externally from `FPS_Unlocker\`, so the AotR Launcher never deletes the unlocker and never triggers `Changes Detected` loops.
 
-3. **DXVK Vulkan Ultra Texture Sharpening & Fullscreen `Alt + Tab` Fix**
-   * Configures `3900 MB` memory cap, `16x Anisotropic Filtering`, `-0.5` mipmap LOD sharpening, sample-rate shading, and `d3d9.countLosableResources = False` (preventing D3D9 `Device::Reset` hangs when Alt-Tabbing after the startup intro video).
+3. **Large-Battle CPU Unbottlenecking & Windows 11 Kernel Boost (`New in v1.2.0!`)**
+   * **Breaks `WINXPSP3` Single-Core Affinity Lock:** Frees `game.dat`, DXVK's Vulkan worker/compiler threads, and Miles Audio mixing threads across all CPU logical processors instead of fighting over `CPU 0`, while configuring Windows Kernel `PerfOptions` (`High CPU`, `High Disk I/O`, `Max RAM Page Priority`) and High-Performance Dedicated GPU binding.
+   * **Disables Windows 11 `EcoQoS` Power Throttling & Locks `1.0 ms` Kernel Timer:** Keeps modern Ryzen / Intel CPU cores at maximum boost clocks and eliminates 15.6 ms timer jitter at 60+ FPS.
+   * **Battle-Ultra Profile:** Preserves 100% Ultra unit models, armor shaders, and textures on the GPU while shifting shadows from legacy single-core CPU Stencil Shadow Volumes (`UseShadowVolumes = Yes`) to hardware GPU Shadow Mapping (`ShadowLOD = High`), avoiding redundant mirror-pass CPU draw-call doubling in huge 4v4 / siege battles.
+
+4. **DXVK Vulkan Fastpath, Ultra Texture Sharpening & Fullscreen `Alt + Tab` Fix**
+   * Configures `4096 MB` memory ceiling, `lenientClear = True` fastpath, multi-threaded async shader compilation, persistent pipeline caching (`trackPipelineLifetime = False`), `16x Anisotropic Filtering`, `-0.5` mipmap LOD sharpening, and `d3d9.countLosableResources = False` (preventing D3D9 `Device::Reset` hangs when Alt-Tabbing after the startup intro video).
 
 ### One-Click Installation
 

@@ -1,6 +1,17 @@
-# Age of the Ring (v9 / v10+) — 60+ FPS (1x Normal Speed), Modern CPU Crash Fix & Ultra Sharpening Pack
+<div align="center">
+  <img src="assets/banner.png" alt="Age of the Ring — 60+ FPS & Ultra Optimizer Pack Banner" width="100%"/>
 
-[🇹🇷 Türkçe](#-türkçe-rehber) | [🇬🇧 English](#-english-guide)
+  <br/><br/>
+
+  [![Latest Release](https://img.shields.io/github/v/release/cengizmandros/AotR-60FPS-Ultra-Pack?style=for-the-badge&logo=github&label=S%C3%9CR%C3%9CM%20%2F%20RELEASE&color=c89128&labelColor=0b1620)](https://github.com/cengizmandros/AotR-60FPS-Ultra-Pack/releases/latest)
+  [![Download Setup](https://img.shields.io/badge/%C4%B0ND%C4%B0R%20%2F%20DOWNLOAD-TEK%20TIK%20KURULUM%20(.ZIP)-e55312?style=for-the-badge&logo=windows&labelColor=0b1620)](https://github.com/cengizmandros/AotR-60FPS-Ultra-Pack/releases/download/v1.0.0/AotR-60FPS-Ultra-Pack-v1.0.0.zip)
+  [![FPS](https://img.shields.io/badge/FPS-60%20%2F%20120%20%2F%20165%20(1x%20HIZ)-2a9d8f?style=for-the-badge&labelColor=0b1620)](#)
+  [![License](https://img.shields.io/badge/L%C4%B0SANS-GPL--3.0-3d7ea6?style=for-the-badge&labelColor=0b1620)](LICENSE)
+
+  <br/>
+
+  <h3><a href="#-türkçe-rehber">🇹🇷 Türkçe Rehber</a> &nbsp;•&nbsp; <a href="#-english-guide">🇬🇧 English Guide</a> &nbsp;•&nbsp; <a href="https://github.com/cengizmandros/AotR-60FPS-Ultra-Pack/releases/latest">⬇️ Tek Tık İndir / Download</a></h3>
+</div>
 
 ---
 

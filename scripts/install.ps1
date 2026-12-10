@@ -33,7 +33,7 @@ function Find-AotRRoot {
 }
 
 Write-Host "==============================================================" -ForegroundColor Cyan
-Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.2  " -ForegroundColor Cyan
+Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.3  " -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -95,7 +95,7 @@ if ($MonitorHz -lt 30) { $MonitorHz = 60 }
 $RecommendedFps = [Math]::Floor($MonitorHz / 15) * 15
 if ($RecommendedFps -lt 60) { $RecommendedFps = 60 }
 if ($RecommendedFps -gt 165) { $RecommendedFps = 165 }
-$CompilerThreads = [Math]::Max(2, [Math]::Min(8, [int]([Environment]::ProcessorCount / 2)))
+$CompilerThreads = [Math]::Max(2, [Math]::Min(6, [int]([Environment]::ProcessorCount / 3)))
 
 Write-Host "[+] Ekran / Display: ${ScreenW}x${ScreenH} @ ${MonitorHz}Hz -> Hedef FPS: $RecommendedFps FPS (1x Normal Oyun Hizi)" -ForegroundColor Green
 Write-Host "[+] Islemci / CPU: $([Environment]::ProcessorCount) Izlek (DXVK Derleyici: $CompilerThreads Thread)" -ForegroundColor Green
@@ -156,7 +156,7 @@ if ([string]::IsNullOrWhiteSpace($choice)) { $choice = "1" }
 if ($choice -in @("1", "2", "3") -or -not (Test-Path $OptionsPath)) {
     switch ($choice) {
         "2" {
-            $animLod = "Medium"; $fxLod = "Low"; $modelLod = "High"; $shaderLod = "High"
+            $animLod = "Low"; $fxLod = "Low"; $modelLod = "Medium"; $shaderLod = "High"
             $shadowLod = "Off"; $waterLod = "Low"; $decalLod = "Low"; $profileLabel = "Max Battle FPS"
         }
         "3" {
@@ -164,8 +164,8 @@ if ($choice -in @("1", "2", "3") -or -not (Test-Path $OptionsPath)) {
             $shadowLod = "High"; $waterLod = "High"; $decalLod = "High"; $profileLabel = "Pure Ultra"
         }
         default {
-            $animLod = "Medium"; $fxLod = "Medium"; $modelLod = "UltraHigh"; $shaderLod = "UltraHigh"
-            $shadowLod = "High"; $waterLod = "Medium"; $decalLod = "High"; $profileLabel = "Battle-Ultra"
+            $animLod = "Low"; $fxLod = "Medium"; $modelLod = "High"; $shaderLod = "UltraHigh"
+            $shadowLod = "Low"; $waterLod = "Low"; $decalLod = "Low"; $profileLabel = "Battle-Ultra v1.3"
         }
     }
     $optLines = @(
@@ -214,6 +214,9 @@ if (Test-Path $LauncherCfg) {
 
 $DxvkConf = Join-Path $AotRRoot "rotwk\dxvk.conf"
 $DxvkOptimized = @"
+d3d9.presentInterval = 0
+dxvk.tearFree = True
+d3d9.maxFrameLatency = 1
 d3d9.maxAvailableMemory = 4096
 d3d9.cachedDynamicBuffers = True
 d3d9.lenientClear = True
@@ -247,6 +250,6 @@ Write-Host "[+] Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor G
 
 Write-Host ""
 Write-Host "==============================================================" -ForegroundColor Green
-Write-Host " KURULUM TAMAMLANDI! (v1.2.0 Extreme Battle Performance)" -ForegroundColor Green
+Write-Host " KURULUM TAMAMLANDI! (v1.3.0 Deep Engine Battle Performance)" -ForegroundColor Green
 Write-Host " Masaustundeki 'Age of the Ring (60 FPS)' kisayolundan girin!" -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Green

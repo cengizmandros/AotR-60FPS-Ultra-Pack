@@ -10,7 +10,7 @@ if not exist "%CSC%" (
 )
 
 echo Building AotR_60FPS.exe from source...
-"%CSC%" /nologo /target:winexe /platform:x86 /win32manifest:"src\app.manifest" /out:"bin\AotR_60FPS.exe" "src\AotR_60FPS.cs"
+"%CSC%" /nologo /optimize+ /target:winexe /platform:x86 /win32manifest:"src\app.manifest" /out:"bin\AotR_60FPS.exe" "src\AotR_60FPS.cs"
 if errorlevel 1 (
     echo [ERROR] Build failed!
     exit /b 1

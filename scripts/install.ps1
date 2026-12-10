@@ -33,7 +33,7 @@ function Find-AotRRoot {
 }
 
 Write-Host "==============================================================" -ForegroundColor Cyan
-Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.3  " -ForegroundColor Cyan
+Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.4  " -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -94,7 +94,7 @@ if ($MonitorHz -lt 30) { $MonitorHz = 60 }
 
 $RecommendedFps = [Math]::Floor($MonitorHz / 15) * 15
 if ($RecommendedFps -lt 60) { $RecommendedFps = 60 }
-if ($RecommendedFps -gt 165) { $RecommendedFps = 165 }
+if ($RecommendedFps -gt 180) { $RecommendedFps = 180 }
 $CompilerThreads = [Math]::Max(2, [Math]::Min(6, [int]([Environment]::ProcessorCount / 3)))
 
 Write-Host "[+] Ekran / Display: ${ScreenW}x${ScreenH} @ ${MonitorHz}Hz -> Hedef FPS: $RecommendedFps FPS (1x Normal Oyun Hizi)" -ForegroundColor Green
@@ -119,7 +119,7 @@ New-Item -ItemType Directory -Path $UnlockerDir -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $RepoRoot "third_party\SAGE-Unlocked\CnCFpsUnlocker.dll") -Destination (Join-Path $UnlockerDir "CnCFpsUnlocker.dll") -Force
 Copy-Item -LiteralPath $BuiltExe -Destination $TargetExe -Force
 
-$SageIni = "; SAGE Unlocked - Age of the Ring (1x Normal Oyun Hizi / Normal Game Speed)`r`n; fps: 15'in kati olmali / multiple of 15 (60, 75, 90, 120, 135, 165)`r`nfps=$RecommendedFps`r`n"
+$SageIni = "; SAGE Unlocked - Age of the Ring (1x Normal Oyun Hizi / Normal Game Speed)`r`n; fps: 15'in kati olmali / multiple of 15 (60, 75, 90, 120, 135, 165, 180)`r`nfps=$RecommendedFps`r`n"
 [System.IO.File]::WriteAllText((Join-Path $UnlockerDir "SAGEUnlocked.ini"), $SageIni, [System.Text.Encoding]::ASCII)
 
 # 2. Windows Kernel PerfOptions (High CPU, High Disk I/O, Max RAM Page Priority) & High-Performance GPU Binding
@@ -213,21 +213,28 @@ if (Test-Path $LauncherCfg) {
 }
 
 $DxvkConf = Join-Path $AotRRoot "rotwk\dxvk.conf"
+$UseAdaptiveVsync = ($MonitorHz -le ($RecommendedFps + 2))
+$SyncBlock = if ($UseAdaptiveVsync) {
+    "d3d9.presentInterval = 1`r`ndxvk.tearFree = False`r`nd3d9.maxFrameRate = 0"
+} else {
+    "d3d9.presentInterval = 0`r`ndxvk.tearFree = True`r`nd3d9.maxFrameRate = $RecommendedFps"
+}
 $DxvkOptimized = @"
-d3d9.presentInterval = 0
-dxvk.tearFree = True
+# AotR 60+ FPS Ultra Pack v1.4.0
+$SyncBlock
 d3d9.maxFrameLatency = 1
-d3d9.maxAvailableMemory = 4096
-d3d9.cachedDynamicBuffers = True
+d3d9.maxAvailableMemory = 1792
+d3d9.cachedDynamicBuffers = False
+d3d9.deferSurfaceCreation = True
 d3d9.lenientClear = True
 d3d9.floatEmulation = True
 d3d9.samplerAnisotropy = 16
 d3d9.samplerLodBias = -0.5
 d3d9.clampNegativeLodBias = False
-d3d9.forceSampleRateShading = True
 d3d9.countLosableResources = False
+dxvk.enableGraphicsPipelineLibrary = True
+dxvk.enableStateCache = True
 dxvk.numCompilerThreads = $CompilerThreads
-dxvk.trackPipelineLifetime = False
 "@
 [System.IO.File]::WriteAllText($DxvkConf, $DxvkOptimized, [System.Text.Encoding]::ASCII)
 Copy-Item -LiteralPath $DxvkConf -Destination (Join-Path $UnlockerDir "dxvk.conf.bak") -Force
@@ -250,6 +257,6 @@ Write-Host "[+] Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor G
 
 Write-Host ""
 Write-Host "==============================================================" -ForegroundColor Green
-Write-Host " KURULUM TAMAMLANDI! (v1.3.0 Deep Engine Battle Performance)" -ForegroundColor Green
+Write-Host " KURULUM TAMAMLANDI! (v1.4.0 Zero-Hitch Adaptive VSync & RAM Cache)" -ForegroundColor Green
 Write-Host " Masaustundeki 'Age of the Ring (60 FPS)' kisayolundan girin!" -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Green

@@ -33,7 +33,7 @@ function Find-AotRRoot {
 }
 
 Write-Host "==============================================================" -ForegroundColor Cyan
-Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.4  " -ForegroundColor Cyan
+Write-Host " Age of the Ring (v9/v10) - 60+ FPS & Battle Ultra Pack v1.5  " -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -154,22 +154,23 @@ $choice = Read-Host "Seciminiz / Choice (Varsayilan / Default = 1)"
 if ([string]::IsNullOrWhiteSpace($choice)) { $choice = "1" }
 
 if ($choice -in @("1", "2", "3") -or -not (Test-Path $OptionsPath)) {
+    $allHb = "no"
     switch ($choice) {
         "2" {
             $animLod = "Low"; $fxLod = "Low"; $modelLod = "Medium"; $shaderLod = "High"
             $shadowLod = "Off"; $waterLod = "Low"; $decalLod = "Low"; $profileLabel = "Max Battle FPS"
         }
         "3" {
-            $animLod = "High"; $fxLod = "High"; $modelLod = "UltraHigh"; $shaderLod = "UltraHigh"
+            $allHb = "yes"; $animLod = "High"; $fxLod = "High"; $modelLod = "UltraHigh"; $shaderLod = "UltraHigh"
             $shadowLod = "High"; $waterLod = "High"; $decalLod = "High"; $profileLabel = "Pure Ultra"
         }
         default {
-            $animLod = "Low"; $fxLod = "Medium"; $modelLod = "High"; $shaderLod = "UltraHigh"
-            $shadowLod = "Low"; $waterLod = "Low"; $decalLod = "Low"; $profileLabel = "Battle-Ultra v1.3"
+            $animLod = "Low"; $fxLod = "Low"; $modelLod = "High"; $shaderLod = "UltraHigh"
+            $shadowLod = "Low"; $waterLod = "Low"; $decalLod = "Low"; $profileLabel = "Battle-Ultra v1.5"
         }
     }
     $optLines = @(
-        "AllHealthBars = yes",
+        "AllHealthBars = $allHb",
         "AlternateMouseSetup = no",
         "AmbientVolume = 100.000000",
         "AnimationLOD = $animLod",
@@ -220,7 +221,7 @@ $SyncBlock = if ($UseAdaptiveVsync) {
     "d3d9.presentInterval = 0`r`ndxvk.tearFree = True`r`nd3d9.maxFrameRate = $RecommendedFps"
 }
 $DxvkOptimized = @"
-# AotR 60+ FPS Ultra Pack v1.4.0
+# AotR 60+ FPS Ultra Pack v1.5.0
 $SyncBlock
 d3d9.maxFrameLatency = 1
 d3d9.maxAvailableMemory = 1792
@@ -257,6 +258,6 @@ Write-Host "[+] Masaustu kisayolu olusturuldu: $ShortcutPath" -ForegroundColor G
 
 Write-Host ""
 Write-Host "==============================================================" -ForegroundColor Green
-Write-Host " KURULUM TAMAMLANDI! (v1.4.0 Zero-Hitch Adaptive VSync & RAM Cache)" -ForegroundColor Green
+Write-Host " KURULUM TAMAMLANDI! (v1.5.0 Real-Time Delta-Time Engine & RAM Cache)" -ForegroundColor Green
 Write-Host " Masaustundeki 'Age of the Ring (60 FPS)' kisayolundan girin!" -ForegroundColor Cyan
 Write-Host "==============================================================" -ForegroundColor Green

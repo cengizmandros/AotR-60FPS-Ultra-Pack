@@ -1,25 +1,25 @@
-// AotR 60+ FPS & Ultra Optimizer Launcher v1.4.0 (Zero-Hitch Adaptive VSync, Pathfinder & 64-Bit RAM Cache Edition)
+// AotR 60+ FPS & Ultra Optimizer Launcher v1.5.0 (Real-Time Delta-Time Engine & Battle Telemetry Edition)
 // GPL-3.0-or-later
 // Powered by SAGE-Unlocked (https://github.com/TheeHorse/SAGE-Unlocked) by TheeHorse,
 // with custom BFME2/RotWK/AotR deep engine extensions:
 //   1. Fixes modern CPU startup Runtime Error crash (game.dat+0x006cac78) via automatic Options.ini generation.
 //   2. Unlocks 60..180 FPS at exact 1.0x normal game speed in memory (zero rotwk file conflicts).
-//   3. [v1.3] Particle30Hz Hook (0x005F517A) & TurretInterp Hook (0x004B6F86): Throttles CPU particle simulation
-//      to stock 30 Hz (-50% battle CPU particle load) and smooths siege/turret bone aiming across 200ms ticks.
-//   4. [NEW v1.4] Coarse 1ms Spin-Limiter Bypass (0x0063A194) + DXVK Adaptive VSync (VK_PRESENT_MODE_FIFO_RELAXED_KHR):
-//      Eliminates EA's 1ms Sleep(0) CPU spin-loop & 16ms/17ms MAILBOX beat-frequency micro-stutter while preventing
-//      60->30 FPS VBlank halving drops in heavy battles.
-//   5. [NEW v1.4] Live Single-Player/Skirmish RAM Pathfinder & AnimationSharing Tuner: Smooths AotR's 25,000-cell
-//      choke-point A* pathfinding stalls in Phase 2 and raises horde AnimationSharingCap from 100 -> 500 (auto-restores
+//   3. [NEW v1.5] Real-Time Delta-Time Camera Scroll (0x00BDD4EC) & W3D Animation Clock (0x0044B911) & 30Hz Particle
+//      Clock (0x005F517A): Stock unlockers divide scroll/animation step by fixed (30 / targetFps) per drawn frame,
+//      causing severe slow-motion camera lag & sluggish animations whenever huge 4-army battles dip from 90/120 FPS
+//      to 40-55 FPS. v1.5 drives camera panning, W3D animations, and 30Hz particles off real elapsed milliseconds
+//      (timeGetTime) so camera & animations stay 100% responsive even during massive Brutal-AI sieges!
+//   4. [v1.4] Coarse 1ms Spin-Limiter Bypass (0x0063A194) + DXVK Adaptive VSync / Tear-Free Mailbox precision pacing.
+//   5. [v1.4+v1.5] Live Single-Player/Skirmish RAM Tuner: Smooths 25,000-cell choke-point A* pathfinding spikes,
+//      raises AnimationSharingCap (100 -> 500), enables UseSimpleHordeDecals, and caps burst particles (auto-restores
 //      stock values if LAN/Online multiplayer is entered).
-//   6. [NEW v1.4] 64-Bit Windows Standby RAM Cache Pre-Warmer: Pre-caches AotR's 56,500+ unpacked loose .w3d, .dds,
-//      .tga, and .wav files into unused 64-bit system RAM so mid-battle unit/spell/voice spawns never stall on disk I/O.
-//   7. [NEW v1.4] Fixes 32-bit 4096 MiB GetAvailableTextureMem integer overflow (1792 MiB safe ceiling) and removes
-//      synchronous CPU memcpy overhead (cachedDynamicBuffers = False).
+//   6. [v1.4] 64-Bit Standby RAM Cache Pre-Warmer for AotR's 56,500+ unpacked loose .w3d, .dds, .tga, and .wav files.
+//   7. [NEW v1.5] Zero-overhead 1- line/3s Battle Telemetry Logger (battle_telemetry.log) tracking real FPS & Logic Hz.
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -30,20 +30,24 @@ using Microsoft.Win32;
 
 class AotR60FpsLauncher
 {
-    public const string PackVersion = "1.4.1";
+    public const string PackVersion = "1.5.0";
     const uint ImageBase = 0x00400000;
     const uint FrameMsVa = 0x00DC7A8C;
     const uint FallbackGlobalDataVa = 0x00DE4364;
     const uint FallbackNetworkVa = 0x00DE4468;
+    const uint FallbackGameLogicVa = 0x00DE412C;
+    const uint FallbackDrawnFrameVa = 0x00D98C8C;
 
     // Verified GlobalData struct offsets in RotWK 2.01 / 2.02 / AotR game.dat
-    const uint OffAnimSharingCap = 0x0C40;          // stock AotR: 100
-    const uint OffMaxPathfindCellsFrame = 0x11E8;   // stock AotR: 4000
-    const uint OffMaxCellsPatchPath = 0x120C;       // stock AotR: 2000
-    const uint OffMaxCellsFindPathLimit = 0x1210;   // stock AotR: 15000
-    const uint OffMaxCellsFindAttack = 0x1214;      // stock AotR: 2500
-    const uint OffMaxCellsFindAttackSide = 0x1218;  // stock AotR: 2500
-    const uint OffMaxCellsToExamineGoal = 0x121C;   // stock AotR: 25000
+    const uint OffUseSimpleHordeDecals = 0x09A6;    // byte, stock AotR: 0
+    const uint OffMaxParticleCount = 0x0AC8;        // int,  stock AotR: 1500/3000
+    const uint OffAnimSharingCap = 0x0C40;          // int,  stock AotR: 100
+    const uint OffMaxPathfindCellsFrame = 0x11E8;   // uint, stock AotR: 4000
+    const uint OffMaxCellsPatchPath = 0x120C;       // uint, stock AotR: 2000
+    const uint OffMaxCellsFindPathLimit = 0x1210;   // uint, stock AotR: 15000
+    const uint OffMaxCellsFindAttack = 0x1214;      // uint, stock AotR: 2500
+    const uint OffMaxCellsFindAttackSide = 0x1218;  // uint, stock AotR: 2500
+    const uint OffMaxCellsToExamineGoal = 0x121C;   // uint, stock AotR: 25000
 
     const uint PROCESS_ALL_ACCESS = 0x001F0FFF;
     const uint HIGH_PRIORITY_CLASS = 0x00000080;
@@ -51,7 +55,6 @@ class AotR60FpsLauncher
     const uint MEM_RESERVE = 0x2000;
     const uint PAGE_EXECUTE_READWRITE = 0x40;
 
-    // Windows 10/11 ProcessPowerThrottling (ProcessInformationClass = 4)
     const int ProcessPowerThrottling = 4;
     const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
     const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
@@ -145,21 +148,28 @@ class AotR60FpsLauncher
     class DeepEngineSites
     {
         public uint ParticleGetFrame; // 5 bytes: 8B 01 FF 50 7C (0x005F517A)
-        public uint LimiterBypassJe;  // 1 byte:  74 -> EB at 0x0063A194 (bypasses 1ms Sleep(0) spin-loop)
+        public uint LimiterBypassJe;  // 1 byte:  74 -> EB at 0x0063A194
         public uint TurretMovss;      // 5 bytes: F3 0F 10 48 3C (0x004B6F86)
+        public uint W3DSyncClock;     // 8 bytes: A1 8C 7A DC 00 0F AF C6 (0x0044B911)
+        public uint ScrollFunc;       // 0x0048C774
+        public uint ScrollSlot;       // 0x00BDD4EC (vtable slot)
         public uint ClientGlobal;
         public uint EngineGlobal;
         public uint GlobalDataGlobal;
         public uint NetworkGlobal;
+        public uint GameLogicGlobal;
+        public uint DrawnFrameGlobal;
         public uint TimeIat;
     }
 
     class MiniAsm
     {
+        readonly uint org;
         readonly List<byte> buf = new List<byte>();
         readonly Dictionary<string, int> labels = new Dictionary<string, int>();
         readonly List<KeyValuePair<int, string>> jmps = new List<KeyValuePair<int, string>>();
 
+        public MiniAsm(uint org = 0) { this.org = org; }
         public void E(params byte[] b) { buf.AddRange(b); }
         public void D(uint v) { buf.AddRange(BitConverter.GetBytes(v)); }
         public void L(string name) { labels[name] = buf.Count; }
@@ -168,6 +178,12 @@ class AotR60FpsLauncher
             buf.Add(op);
             jmps.Add(new KeyValuePair<int, string>(buf.Count, target));
             buf.Add(0);
+        }
+        public void JmpAbs(uint targetVa)
+        {
+            uint nextVa = org + (uint)buf.Count + 5;
+            buf.Add(0xE9);
+            buf.AddRange(BitConverter.GetBytes(targetVa - nextVa));
         }
         public byte[] Build()
         {
@@ -181,6 +197,13 @@ class AotR60FpsLauncher
         }
     }
 
+    static int TextEndOffset(byte[] img)
+    {
+        int pe = BitConverter.ToInt32(img, 0x3C);
+        int sec = pe + 24 + BitConverter.ToUInt16(img, pe + 20);
+        return Math.Min(img.Length, (int)(BitConverter.ToUInt32(img, sec + 12) + BitConverter.ToUInt32(img, sec + 16)));
+    }
+
     static uint FindUniquePattern(byte[] img, string pattern)
     {
         string[] parts = pattern.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -188,10 +211,7 @@ class AotR60FpsLauncher
         for (int i = 0; i < parts.Length; i++)
             pat[i] = parts[i] == "??" ? -1 : Convert.ToInt32(parts[i], 16);
 
-        int pe = BitConverter.ToInt32(img, 0x3C);
-        int sec = pe + 24 + BitConverter.ToUInt16(img, pe + 20);
-        int end = Math.Min(img.Length, (int)(BitConverter.ToUInt32(img, sec + 12) + BitConverter.ToUInt32(img, sec + 16))) - pat.Length;
-
+        int end = TextEndOffset(img) - pat.Length;
         int found = -1;
         for (int i = 0x1000; i <= end; i++)
         {
@@ -209,7 +229,9 @@ class AotR60FpsLauncher
         var s = new DeepEngineSites
         {
             GlobalDataGlobal = FallbackGlobalDataVa,
-            NetworkGlobal = FallbackNetworkVa
+            NetworkGlobal = FallbackNetworkVa,
+            GameLogicGlobal = FallbackGameLogicVa,
+            DrawnFrameGlobal = FallbackDrawnFrameVa
         };
 
         // 1. ParticleSystemManager::update() 30 Hz client-frame check (0x005F5170)
@@ -236,12 +258,37 @@ class AotR60FpsLauncher
             s.EngineGlobal = BitConverter.ToUInt32(img, (int)(tur - ImageBase) + 1);
         }
 
-        // 4. Dynamic GlobalData & TheNetwork globals discovery
+        // 4. W3D::Sync per-frame animation clock advance (0x0044B911: A1 8C 7A DC 00 0F AF C6 01 05 80 75 DC 00)
+        uint anim = FindUniquePattern(img, "A1 ?? ?? ?? ?? 0F AF C6 01 05 ?? ?? ?? ?? FF 35 ?? ?? ?? ?? E8");
+        if (anim != 0)
+        {
+            s.W3DSyncClock = anim;
+        }
+
+        // 5. W3DView::scrollBy function & vtable slot (0x0048C774 / 0x00BDD4EC)
+        s.ScrollFunc = FindUniquePattern(img, "55 8B EC 83 EC 64 A1 ?? ?? ?? ?? 80 B8 C0 00 00 00 00 53 8B D9 74 06 80 7B 44 00 75 09 80 BB 01 25 00 00 00 74 07 33 C0 E9");
+        if (s.ScrollFunc != 0)
+        {
+            for (int o = TextEndOffset(img) & ~3; o + 4 <= img.Length; o += 4)
+            {
+                if (BitConverter.ToUInt32(img, o) == s.ScrollFunc)
+                {
+                    if (s.ScrollSlot != 0) { s.ScrollSlot = 0; break; }
+                    s.ScrollSlot = ImageBase + (uint)o;
+                }
+            }
+        }
+
+        // 6. Dynamic GlobalData & TheNetwork globals discovery
         uint gd = FindUniquePattern(img, "8B 46 08 8B 0D ?? ?? ?? ?? 89 81 C8 0A 00 00");
         if (gd != 0) s.GlobalDataGlobal = BitConverter.ToUInt32(img, (int)(gd - ImageBase) + 5);
 
         uint net = FindUniquePattern(img, "83 FF 01 59 0F 85 AC 00 00 00 8B 0D ?? ?? ?? ?? 53 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 8A D8");
-        if (net != 0) s.NetworkGlobal = BitConverter.ToUInt32(img, (int)(net - ImageBase) + 24);
+        if (net != 0)
+        {
+            s.GameLogicGlobal = BitConverter.ToUInt32(img, (int)(net - ImageBase) + 12);
+            s.NetworkGlobal = BitConverter.ToUInt32(img, (int)(net - ImageBase) + 24);
+        }
 
         return s;
     }
@@ -277,11 +324,18 @@ class AotR60FpsLauncher
         return WriteProcessMemory(hProc, (IntPtr)va, buf, (UIntPtr)4, out nWritten) && nWritten.ToUInt32() == 4;
     }
 
-    static byte[] MakeRelCall(uint site, uint target)
+    static bool TryWriteByte(IntPtr hProc, uint va, byte val)
     {
-        var b = new byte[5];
+        UIntPtr nWritten;
+        return WriteProcessMemory(hProc, (IntPtr)va, new byte[] { val }, (UIntPtr)1, out nWritten) && nWritten.ToUInt32() == 1;
+    }
+
+    static byte[] MakeRelCall(uint site, uint target, int totalLen = 5)
+    {
+        var b = new byte[totalLen];
         b[0] = 0xE8;
         BitConverter.GetBytes(target - (site + 5)).CopyTo(b, 1);
+        for (int i = 5; i < totalLen; i++) b[i] = 0x90;
         return b;
     }
 
@@ -292,40 +346,54 @@ class AotR60FpsLauncher
         if (alloc == IntPtr.Zero) return "deep=alloc_fail";
 
         uint m = (uint)alloc.ToInt32();
-        uint fpsVa = m + 0x000;
-        uint fpsMinus1Va = m + 0x004;
-        uint turFrameVa = m + 0x020;
-        uint turInOneVa = m + 0x024;
-        uint turShiftVa = m + 0x025;
-        uint turTimeVa = m + 0x028;
-        uint oneVa = m + 0x030;
-        uint almostVa = m + 0x034;
-        uint tickMsVa = m + 0x038;
+        uint pfxBaseMsVa   = m + 0x008;
+        uint animPrevMsVa  = m + 0x00C;
+        uint turFrameVa    = m + 0x020;
+        uint turInOneVa    = m + 0x024;
+        uint turShiftVa    = m + 0x025;
+        uint turTimeVa     = m + 0x028;
+        uint oneVa         = m + 0x030;
+        uint almostVa      = m + 0x034;
+        uint tickMsVa      = m + 0x038;
+        uint const003Va    = m + 0x03C; // 30.0f / 1000.0f = 0.03f
+        uint scrollFrameVa = m + 0x040;
+        uint scrollPrevMsVa= m + 0x044;
+        uint scrollScaleVa = m + 0x048;
+        uint scrollTmpVa   = m + 0x050; // 8 bytes (Coord2D)
 
-        WriteMemProtected(hProc, fpsVa, BitConverter.GetBytes(targetFps));
-        WriteMemProtected(hProc, fpsMinus1Va, BitConverter.GetBytes(Math.Max(0, targetFps - 1)));
         WriteMemProtected(hProc, turFrameVa, BitConverter.GetBytes(uint.MaxValue));
         WriteMemProtected(hProc, oneVa, BitConverter.GetBytes(1.0f));
         WriteMemProtected(hProc, almostVa, BitConverter.GetBytes(0.9999f));
         WriteMemProtected(hProc, tickMsVa, BitConverter.GetBytes(198.0f));
+        WriteMemProtected(hProc, const003Va, BitConverter.GetBytes(0.03f));
+        WriteMemProtected(hProc, scrollFrameVa, BitConverter.GetBytes(uint.MaxValue));
+        WriteMemProtected(hProc, scrollScaleVa, BitConverter.GetBytes(30.0f / Math.Max(30, targetFps)));
 
         var applied = new List<string>();
 
-        // Hook 1: ParticleSystemManager::update() 30 Hz simulation throttle (-50% battle CPU particle load)
-        if (targetFps > 30 && s.ParticleGetFrame != 0)
+        // Hook 1: Real-Time 30 Hz ParticleSystemManager::update() clock (timeGetTime-based, immune to battle FPS dips!)
+        if (targetFps > 30 && s.ParticleGetFrame != 0 && s.TimeIat != 0)
         {
             uint stubPfx = m + 0x100;
-            var a = new MiniAsm();
-            a.E(0x8B, 0x01, 0xFF, 0x50, 0x7C);       // mov eax,[ecx] / call [eax+7Ch] (getFrame)
-            a.E(0x6B, 0xC0, 0x1E);                   // imul eax,eax,30
-            a.E(0x03, 0x05); a.D(fpsMinus1Va);       // add eax,[fps-1]
+            var a = new MiniAsm(stubPfx);
+            a.E(0xFF, 0x15); a.D(s.TimeIat);         // call dword ptr [timeGetTime] -> eax = now
+            a.E(0x8B, 0x0D); a.D(pfxBaseMsVa);       // mov ecx,[pfxBaseMs]
+            a.E(0x85, 0xC9);                         // test ecx,ecx
+            a.J(0x75, "have");
+            a.E(0xA3); a.D(pfxBaseMsVa);             // mov [pfxBaseMs],eax
+            a.E(0x8B, 0xC8);                         // mov ecx,eax
+            a.L("have");
+            a.E(0x2B, 0xC1);                         // sub eax,ecx (elapsed ms)
+            a.E(0x6B, 0xC0, 0x03);                   // imul eax,eax,3
             a.E(0x33, 0xD2);                         // xor edx,edx
-            a.E(0xF7, 0x35); a.D(fpsVa);             // div dword ptr [fps] -> ceil(frame * 30 / fps)
+            a.E(0xB9); a.D(100);                     // mov ecx,100
+            a.E(0xF7, 0xF1);                         // div ecx -> (elapsed * 30) / 1000
+            a.E(0x40);                               // inc eax (>= 1 so reset 0 always runs first tick)
             a.E(0xC3);                               // ret
             if (WriteMemProtected(hProc, stubPfx, a.Build()) &&
-                WriteMemProtected(hProc, s.ParticleGetFrame, MakeRelCall(s.ParticleGetFrame, stubPfx)))
+                WriteMemProtected(hProc, s.ParticleGetFrame, MakeRelCall(s.ParticleGetFrame, stubPfx, 5)))
             {
-                applied.Add("pfx30hz");
+                applied.Add("rtPfx30");
             }
         }
 
@@ -341,24 +409,24 @@ class AotR60FpsLauncher
         // Hook 3: Turret / siege weapon bone interpolation smoothing across 200ms ticks (xmm1 output)
         if (targetFps > 30 && s.TurretMovss != 0 && s.ClientGlobal != 0 && s.EngineGlobal != 0 && s.TimeIat != 0)
         {
-            uint stubTur = m + 0x200;
-            var a = new MiniAsm();
+            uint stubTur = m + 0x180;
+            var a = new MiniAsm(stubTur);
             a.E(0x51, 0x52);                         // push ecx / push edx
             a.E(0x8B, 0x0D); a.D(s.ClientGlobal);    // mov ecx,[TheGameClient]
             a.E(0x8B, 0x01, 0xFF, 0x50, 0x7C);       // mov eax,[ecx] / call [eax+7Ch] (getFrame)
-            a.E(0x3B, 0x05); a.D(turFrameVa);        // cmp eax,[turFrame]
-            a.J(0x74, "done");                       // je done
-            a.E(0xA3); a.D(turFrameVa);              // mov [turFrame],eax
-            a.E(0xA1); a.D(s.EngineGlobal);          // mov eax,[TheGameEngine]
+            a.E(0x3B, 0x05); a.D(turFrameVa);
+            a.J(0x74, "done");
+            a.E(0xA3); a.D(turFrameVa);
+            a.E(0xA1); a.D(s.EngineGlobal);
             a.E(0xF3, 0x0F, 0x10, 0x48, 0x3C);       // movss xmm1,[eax+3Ch]
-            a.E(0x0F, 0x2E, 0x0D); a.D(oneVa);       // ucomiss xmm1,[1.0f]
-            a.J(0x7A, "notone");                     // jp notone
-            a.J(0x75, "notone");                     // jne notone
+            a.E(0x0F, 0x2E, 0x0D); a.D(oneVa);
+            a.J(0x7A, "notone");
+            a.J(0x75, "notone");
             a.E(0x80, 0x3D); a.D(turInOneVa); a.E(0x00);
             a.J(0x75, "noshift");
             a.E(0xC6, 0x05); a.D(turInOneVa); a.E(0x01);
             a.E(0xC6, 0x05); a.D(turShiftVa); a.E(0x01);
-            a.E(0xFF, 0x15); a.D(s.TimeIat);         // call dword ptr [timeGetTime]
+            a.E(0xFF, 0x15); a.D(s.TimeIat);
             a.E(0xA3); a.D(turTimeVa);
             a.J(0xEB, "done");
             a.L("notone");
@@ -368,24 +436,113 @@ class AotR60FpsLauncher
             a.L("done");
             a.E(0x80, 0x3D); a.D(turShiftVa); a.E(0x00);
             a.J(0x74, "frac");
-            a.E(0xF3, 0x0F, 0x10, 0x0D); a.D(oneVa); // movss xmm1,[1.0f]
+            a.E(0xF3, 0x0F, 0x10, 0x0D); a.D(oneVa);
             a.J(0xEB, "out");
             a.L("frac");
-            a.E(0xFF, 0x15); a.D(s.TimeIat);         // call dword ptr [timeGetTime]
+            a.E(0xFF, 0x15); a.D(s.TimeIat);
             a.E(0x2B, 0x05); a.D(turTimeVa);
             a.E(0x85, 0xC0);
             a.J(0x7D, "pos");
             a.E(0x33, 0xC0);
             a.L("pos");
-            a.E(0xF3, 0x0F, 0x2A, 0xC8);             // cvtsi2ss xmm1,eax
+            a.E(0xF3, 0x0F, 0x2A, 0xC8);
             a.E(0xF3, 0x0F, 0x5E, 0x0D); a.D(tickMsVa);
             a.E(0xF3, 0x0F, 0x5D, 0x0D); a.D(almostVa);
             a.L("out");
-            a.E(0x5A, 0x59, 0xC3);                   // pop edx / pop ecx / ret
+            a.E(0x5A, 0x59, 0xC3);
             if (WriteMemProtected(hProc, stubTur, a.Build()) &&
-                WriteMemProtected(hProc, s.TurretMovss, MakeRelCall(s.TurretMovss, stubTur)))
+                WriteMemProtected(hProc, s.TurretMovss, MakeRelCall(s.TurretMovss, stubTur, 5)))
             {
                 applied.Add("turret");
+            }
+        }
+
+        // Hook 4: Real-Time Delta-Time W3D::Sync Animation Clock (0x0044B911, 8 bytes)
+        // Keeps unit sword/walk animations at exact 1.0x speed even if heavy battles dip from 90 FPS to 35-50 FPS!
+        if (targetFps > 30 && s.W3DSyncClock != 0 && s.TimeIat != 0)
+        {
+            uint stubAnim = m + 0x280;
+            var a = new MiniAsm(stubAnim);
+            a.E(0x51, 0x52);                         // push ecx / push edx
+            a.E(0xFF, 0x15); a.D(s.TimeIat);         // call [timeGetTime] -> eax = now
+            a.E(0x8B, 0x0D); a.D(animPrevMsVa);      // mov ecx,[animPrevMs]
+            a.E(0xA3); a.D(animPrevMsVa);            // mov [animPrevMs],eax
+            a.E(0x85, 0xF6);                         // test esi,esi (0 when game paused!)
+            a.J(0x75, "unpaused");
+            a.E(0x33, 0xC0);                         // xor eax,eax (paused -> 0 ms)
+            a.J(0xEB, "out");
+            a.L("unpaused");
+            a.E(0x85, 0xC9);                         // test ecx,ecx (first call?)
+            a.J(0x75, "havePrev");
+            a.E(0xB8); a.D(16);                      // mov eax,16
+            a.J(0xEB, "out");
+            a.L("havePrev");
+            a.E(0x2B, 0xC1);                         // sub eax,ecx (dt ms)
+            a.E(0x83, 0xF8, 0x01);                   // cmp eax,1
+            a.J(0x7D, "minOk");
+            a.E(0xB8); a.D(1);
+            a.L("minOk");
+            a.E(0x83, 0xF8, 0x42);                   // cmp eax,66 (clamp max 66ms)
+            a.J(0x7E, "out");
+            a.E(0xB8); a.D(66);
+            a.L("out");
+            a.E(0x5A, 0x59, 0xC3);                   // pop edx / pop ecx / ret
+            if (WriteMemProtected(hProc, stubAnim, a.Build()) &&
+                WriteMemProtected(hProc, s.W3DSyncClock, MakeRelCall(s.W3DSyncClock, stubAnim, 8)))
+            {
+                applied.Add("rtAnim");
+            }
+        }
+
+        // Hook 5: Real-Time Delta-Time W3DView::scrollBy Camera Wrapper (vtable slot 0x00BDD4EC)
+        // Scales camera panning by real frame dt * 0.03f instead of fixed 30/targetFps, eliminating battle camera lag!
+        if (targetFps > 30 && s.ScrollSlot != 0 && s.ScrollFunc != 0 && s.ClientGlobal != 0 && s.TimeIat != 0)
+        {
+            uint stubScroll = m + 0x340;
+            var a = new MiniAsm(stubScroll);
+            a.E(0x51, 0x52);                         // push ecx (this) / push edx
+            a.E(0x8B, 0x0D); a.D(s.ClientGlobal);    // mov ecx,[TheGameClient]
+            a.E(0x85, 0xC9);
+            a.J(0x74, "apply");
+            a.E(0x8B, 0x01, 0xFF, 0x50, 0x7C);       // call getFrame()
+            a.E(0x3B, 0x05); a.D(scrollFrameVa);     // already computed dt scale for this frame?
+            a.J(0x74, "apply");
+            a.E(0xA3); a.D(scrollFrameVa);
+            a.E(0xFF, 0x15); a.D(s.TimeIat);         // call [timeGetTime]
+            a.E(0x8B, 0x0D); a.D(scrollPrevMsVa);
+            a.E(0xA3); a.D(scrollPrevMsVa);
+            a.E(0x85, 0xC9);
+            a.J(0x75, "havePrev");
+            a.E(0xB8); a.D((uint)Math.Max(1, 1000 / targetFps));
+            a.J(0xEB, "calc");
+            a.L("havePrev");
+            a.E(0x2B, 0xC1);                         // dt = now - prevMs
+            a.E(0x83, 0xF8, 0x01);
+            a.J(0x7D, "sMinOk");
+            a.E(0xB8); a.D(1);
+            a.L("sMinOk");
+            a.E(0x83, 0xF8, 0x50);                   // clamp max 80ms
+            a.J(0x7E, "calc");
+            a.E(0xB8); a.D(80);
+            a.L("calc");
+            a.E(0xF3, 0x0F, 0x2A, 0xC0);             // cvtsi2ss xmm0,eax
+            a.E(0xF3, 0x0F, 0x59, 0x05); a.D(const003Va); // mulss xmm0,[0.03f]
+            a.E(0xF3, 0x0F, 0x11, 0x05); a.D(scrollScaleVa);
+            a.L("apply");
+            a.E(0x5A, 0x59);                         // pop edx / pop ecx (restore W3DView* this!)
+            a.E(0x8B, 0x44, 0x24, 0x04);             // mov eax,[esp+4] (Coord2D* delta)
+            a.E(0xF3, 0x0F, 0x10, 0x00);             // movss xmm0,[eax]
+            a.E(0xF3, 0x0F, 0x59, 0x05); a.D(scrollScaleVa);
+            a.E(0xF3, 0x0F, 0x11, 0x05); a.D(scrollTmpVa);
+            a.E(0xF3, 0x0F, 0x10, 0x40, 0x04);       // movss xmm0,[eax+4]
+            a.E(0xF3, 0x0F, 0x59, 0x05); a.D(scrollScaleVa);
+            a.E(0xF3, 0x0F, 0x11, 0x05); a.D(scrollTmpVa + 4);
+            a.E(0xC7, 0x44, 0x24, 0x04); a.D(scrollTmpVa); // mov [esp+4],scrollTmp
+            a.JmpAbs(s.ScrollFunc);                  // jmp original W3DView::scrollBy
+            if (WriteMemProtected(hProc, stubScroll, a.Build()) &&
+                WriteMemProtected(hProc, s.ScrollSlot, BitConverter.GetBytes(stubScroll)))
+            {
+                applied.Add("rtScroll");
             }
         }
 
@@ -393,8 +550,8 @@ class AotR60FpsLauncher
         return "deep=" + (applied.Count > 0 ? string.Join("+", applied) : "none");
     }
 
-    // Tunes Phase-2 A* Pathfinder budgets & horde AnimationSharingCap in RAM for Single-Player/Skirmish only.
-    // Automatically restores stock AotR values if TheNetwork != null (LAN/Online multiplayer).
+    static int s_origMaxParticles = 1500;
+
     static string SyncSinglePlayerBattleTuning(IntPtr hProc, DeepEngineSites s, ref bool spTuned)
     {
         if (s == null || s.GlobalDataGlobal == 0) return null;
@@ -406,15 +563,19 @@ class AotR60FpsLauncher
         if (netInt == 0)
         {
             if (spTuned) return null;
-            int animCap, pfFrame, pfGoal;
+            int animCap, pfFrame, pfGoal, curPfx;
             if (!TryReadInt32(hProc, gd + OffAnimSharingCap, out animCap) ||
                 !TryReadInt32(hProc, gd + OffMaxPathfindCellsFrame, out pfFrame) ||
                 !TryReadInt32(hProc, gd + OffMaxCellsToExamineGoal, out pfGoal))
                 return null;
 
-            // Strict value validation: only write if exact AotR gamedata.ini values are present
             if (animCap == 100 && pfFrame == 4000 && pfGoal == 25000)
             {
+                if (TryReadInt32(hProc, gd + OffMaxParticleCount, out curPfx) && curPfx > 0)
+                    s_origMaxParticles = curPfx;
+                TryWriteByte(hProc, gd + OffUseSimpleHordeDecals, 1);
+                if (s_origMaxParticles > 900)
+                    TryWriteInt32(hProc, gd + OffMaxParticleCount, 900);
                 TryWriteInt32(hProc, gd + OffAnimSharingCap, 500);
                 TryWriteInt32(hProc, gd + OffMaxPathfindCellsFrame, 1600);
                 TryWriteInt32(hProc, gd + OffMaxCellsPatchPath, 1000);
@@ -423,12 +584,13 @@ class AotR60FpsLauncher
                 TryWriteInt32(hProc, gd + OffMaxCellsFindAttackSide, 1000);
                 TryWriteInt32(hProc, gd + OffMaxCellsToExamineGoal, 5000);
                 spTuned = true;
-                return "spTune=ON(pf=1600/5000,animShare=500)";
+                return "spTune=ON(pf=1600/5000,animShare=500,simpleDecal=1,maxPfx=900)";
             }
         }
         else if (spTuned)
         {
-            // Player entered LAN/Online session -> restore exact stock AotR values to prevent desync
+            TryWriteByte(hProc, gd + OffUseSimpleHordeDecals, 0);
+            TryWriteInt32(hProc, gd + OffMaxParticleCount, s_origMaxParticles);
             TryWriteInt32(hProc, gd + OffAnimSharingCap, 100);
             TryWriteInt32(hProc, gd + OffMaxPathfindCellsFrame, 4000);
             TryWriteInt32(hProc, gd + OffMaxCellsPatchPath, 2000);
@@ -453,19 +615,17 @@ class AotR60FpsLauncher
         return 0;
     }
 
-    // Warms AotR's unpacked loose .w3d, .dds, .tga, .ini, .bse, and .wav files into Windows 64-bit Standby RAM Cache
-    // on high-RAM machines so synchronous render-thread CreateFileA/ReadFile calls never hitch during battle spawns.
     static void StartRamAssetPrewarmer(AotRPaths paths)
     {
         ulong availMB = GetAvailablePhysicalRamMB();
         if (availMB < 6144) return;
 
-        bool warmAudioToo = availMB >= 20480; // >= 20 GB free RAM -> cache all 31,784 loose .wav audio files too!
+        bool warmAudioToo = availMB >= 20480;
         var worker = new Thread(() =>
         {
             try
             {
-                Thread.Sleep(5000); // Let game.dat finish initial startup I/O without contention
+                Thread.Sleep(5000);
                 var dirs = new List<string>();
                 string artDir = Path.Combine(paths.AotrDir, "art");
                 string iniDir = Path.Combine(paths.AotrDir, @"data\ini");
@@ -636,14 +796,14 @@ class AotR60FpsLauncher
                 if (w < 800 || h < 600) { w = 1920; h = 1080; }
                 string[] lines = new string[]
                 {
-                    "AllHealthBars = yes",
+                    "AllHealthBars = no",
                     "AlternateMouseSetup = no",
                     "AmbientVolume = 100.000000",
                     "AnimationLOD = Low",
                     "AudioLOD = High",
                     "Brightness = 50",
                     "DecalLOD = Low",
-                    "EffectsLOD = Medium",
+                    "EffectsLOD = Low",
                     "FlashTutorial = 0",
                     "HasSeenLogoMovies = yes",
                     "IdealStaticGameLOD = High",
@@ -672,22 +832,18 @@ class AotR60FpsLauncher
         catch { }
     }
 
-    static string BuildOptimizedDxvkConf(int targetFps)
+    static string BuildOptimizedDxvkConf(int targetFps, string preserveHudLine)
     {
         int threads = Math.Max(2, Math.Min(6, Environment.ProcessorCount / 3));
         int hz = GetMonitorRefreshRate();
 
-        // When monitor Hz matches targetFps (e.g. 60Hz @ 60FPS or 180Hz @ 180FPS), use Vulkan Adaptive VSync
-        // (VK_PRESENT_MODE_FIFO_RELAXED_KHR: presentInterval=1 + tearFree=False + maxFrameRate=0) for exact
-        // VBlank pacing with ZERO beat-frequency micro-stutter and ZERO 60->30 FPS halving drops.
-        // When monitor Hz > targetFps (e.g. 180Hz @ 120FPS), use Tear-Free Mailbox + DXVK QPC maxFrameRate.
         bool useAdaptiveVsync = hz <= targetFps + 2;
         string syncBlock = useAdaptiveVsync
             ? "d3d9.presentInterval = 1\r\ndxvk.tearFree = False\r\nd3d9.maxFrameRate = 0\r\n"
             : "d3d9.presentInterval = 0\r\ndxvk.tearFree = True\r\nd3d9.maxFrameRate = " + targetFps + "\r\n";
 
-        return
-            "# AotR 60+ FPS Ultra Pack v1.4.0\r\n" +
+        string conf =
+            "# AotR 60+ FPS Ultra Pack v1.5.0\r\n" +
             syncBlock +
             "d3d9.maxFrameLatency = 1\r\n" +
             "d3d9.maxAvailableMemory = 1792\r\n" +
@@ -702,6 +858,10 @@ class AotR60FpsLauncher
             "dxvk.enableGraphicsPipelineLibrary = True\r\n" +
             "dxvk.enableStateCache = True\r\n" +
             "dxvk.numCompilerThreads = " + threads + "\r\n";
+
+        if (!string.IsNullOrEmpty(preserveHudLine))
+            conf += preserveHudLine.Trim() + "\r\n";
+        return conf;
     }
 
     static void EnsureOptimizedDxvkAndPalantir(AotRPaths p, int targetFps)
@@ -716,7 +876,16 @@ class AotR60FpsLauncher
             if (File.Exists(dstD3d9))
             {
                 if (!File.Exists(bakD3d9)) File.Copy(dstD3d9, bakD3d9, true);
-                string optConf = BuildOptimizedDxvkConf(targetFps);
+                string hudLine = null;
+                if (File.Exists(dstConf))
+                {
+                    foreach (string line in File.ReadAllLines(dstConf))
+                    {
+                        if (line.Trim().StartsWith("dxvk.hud", StringComparison.OrdinalIgnoreCase))
+                            hudLine = line.Trim();
+                    }
+                }
+                string optConf = BuildOptimizedDxvkConf(targetFps, hudLine);
                 if (!File.Exists(dstConf) || File.ReadAllText(dstConf) != optConf)
                 {
                     File.WriteAllText(dstConf, optConf, Encoding.ASCII);
@@ -802,11 +971,49 @@ class AotR60FpsLauncher
         return sb.ToString().Trim();
     }
 
+    static void SampleTelemetry(IntPtr hProc, DeepEngineSites s, ref int prevDrawn, ref int prevLogic, ref long prevTicks, string telemPath)
+    {
+        if (s == null) return;
+        int drawn, logicPtr, logicFrame = 0;
+        if (!TryReadInt32(hProc, s.DrawnFrameGlobal, out drawn)) return;
+        if (TryReadInt32(hProc, s.GameLogicGlobal, out logicPtr) && logicPtr != 0)
+            TryReadInt32(hProc, (uint)logicPtr + 0x40, out logicFrame);
+
+        long nowTicks = Stopwatch.GetTimestamp();
+        if (prevTicks != 0 && drawn >= prevDrawn && logicFrame >= prevLogic)
+        {
+            double sec = (double)(nowTicks - prevTicks) / Stopwatch.Frequency;
+            if (sec >= 0.5)
+            {
+                double fps = (drawn - prevDrawn) / sec;
+                double lhz = (logicFrame - prevLogic) / sec;
+                if (drawn > prevDrawn || logicFrame > prevLogic)
+                {
+                    try
+                    {
+                        File.AppendAllText(telemPath,
+                            string.Format(CultureInfo.InvariantCulture, "{0:HH:mm:ss} | FPS={1:F1} | LogicHz={2:F2} ({3:F0}% speed) | LogicTick={4}\r\n",
+                                DateTime.Now, fps, lhz, (lhz / 5.0) * 100.0, logicFrame));
+                    }
+                    catch { }
+                }
+            }
+        }
+        prevDrawn = drawn;
+        prevLogic = logicFrame;
+        prevTicks = nowTicks;
+    }
+
     static void KeepTimerAndAffinityActive(int pid, AotRPaths paths, DeepEngineSites deepSites)
     {
         s_targetPid = pid;
         StartRamAssetPrewarmer(paths);
         bool spTuned = false;
+
+        string telemPath = Path.Combine(paths.UnlockerDir, "battle_telemetry.log");
+        try { File.WriteAllText(telemPath, "=== AotR v" + PackVersion + " Live Battle Telemetry (" + DateTime.Now + ") ===\r\n"); } catch { }
+        int prevDrawn = 0, prevLogic = 0;
+        long prevTicks = 0;
 
         try { timeBeginPeriod(1); } catch { }
         try
@@ -828,6 +1035,8 @@ class AotR60FpsLauncher
                     {
                         try { File.AppendAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), " [" + spMsg + "]"); } catch { }
                     }
+                    if ((i % 3) == 2)
+                        SampleTelemetry(hProc, deepSites, ref prevDrawn, ref prevLogic, ref prevTicks, telemPath);
                 }
                 finally { CloseHandle(hProc); }
             }
@@ -844,6 +1053,7 @@ class AotR60FpsLauncher
                     {
                         try { File.AppendAllText(Path.Combine(paths.UnlockerDir, "last_status.txt"), " [" + spMsg + "]"); } catch { }
                     }
+                    SampleTelemetry(hProc, deepSites, ref prevDrawn, ref prevLogic, ref prevTicks, telemPath);
                 }
                 finally { CloseHandle(hProc); }
 
@@ -962,13 +1172,14 @@ class AotR60FpsLauncher
             MethodInfo find = prog.GetMethod("FindBfme", BindingFlags.NonPublic | BindingFlags.Static);
             object bfme = mappedImg != null ? find.Invoke(null, new object[] { mappedImg }) : null;
             Console.WriteLine(bfme != null
-                ? string.Format("OK v{0}: AotR game.dat 100% compatible, target FPS={1}, availRAM={2}MB | pfx30hz=0x{3:X} dxvkpacer=0x{4:X} turret=0x{5:X} gd=0x{6:X} net=0x{7:X}",
-                    PackVersion, targetFps, GetAvailablePhysicalRamMB(),
+                ? string.Format("OK v{0}: AotR game.dat 100% compatible, target FPS={1} | rtPfx=0x{2:X} pacer=0x{3:X} turret=0x{4:X} rtAnim=0x{5:X} rtScroll=0x{6:X}->0x{7:X}",
+                    PackVersion, targetFps,
                     deepSites != null ? deepSites.ParticleGetFrame : 0,
                     deepSites != null ? deepSites.LimiterBypassJe : 0,
                     deepSites != null ? deepSites.TurretMovss : 0,
-                    deepSites != null ? deepSites.GlobalDataGlobal : 0,
-                    deepSites != null ? deepSites.NetworkGlobal : 0)
+                    deepSites != null ? deepSites.W3DSyncClock : 0,
+                    deepSites != null ? deepSites.ScrollSlot : 0,
+                    deepSites != null ? deepSites.ScrollFunc : 0)
                 : "FAIL");
             return bfme != null ? 0 : 2;
         }
@@ -1012,7 +1223,7 @@ class AotR60FpsLauncher
             Process.Start(psi);
         }
 
-        // 3. Catch spawned game.dat, apply 1x normal speed high-FPS + deep engine memory hooks, and hold 1ms timer + RAM cache
+        // 3. Catch spawned game.dat, apply 1x normal speed high-FPS + deep engine memory hooks, and hold 1ms timer + telemetry
         int maxWaitMs = launcherProcs.Length > 0 ? 600000 : 120000;
         var sw = Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < maxWaitMs)
